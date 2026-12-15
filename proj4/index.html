@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>16-825 Assignment 4: Multi-View Transformers</title>
+<style>
+  :root { --fg:#1f2328; --muted:#59636e; --line:#d1d9e0; --bg:#fff; --soft:#f6f8fa; --accent:#2563eb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg:#e6edf3; --muted:#9198a1; --line:#3d444d; --bg:#0d1117; --soft:#151b23; --accent:#6ea8fe; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:16px/1.6 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:24px 16px 80px; }
+  h1 { font-size:1.9rem; margin:.2em 0 .1em; }
+  h2 { font-size:1.4rem; margin:2.2em 0 .6em; padding-bottom:.3em; border-bottom:1px solid var(--line); }
+  h3 { font-size:1.1rem; margin:1.8em 0 .4em; }
+  .meta, figcaption, .note { color:var(--muted); font-size:.9rem; }
+  nav a { margin-right:14px; color:var(--accent); text-decoration:none; }
+  table { border-collapse:collapse; margin:.8em 0; width:100%; font-size:.92rem; }
+  th, td { border:1px solid var(--line); padding:6px 10px; text-align:right; }
+  th:first-child, td:first-child { text-align:left; }
+  thead th { background:var(--soft); }
+  figure { margin:1em 0; }
+  figure img { max-width:100%; height:auto; border:1px solid var(--line); border-radius:4px; background:#fff; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; }
+  .todo { border:2px dashed var(--line); border-radius:6px; padding:28px 12px; text-align:center;
+          color:var(--muted); background:var(--soft); }
+  .blank { border:2px dashed var(--line); border-radius:6px; padding:36px 16px; color:var(--muted); background:var(--soft); }
+  code { background:var(--soft); padding:1px 5px; border-radius:4px; font-size:.9em; }
+  svg text { fill:var(--muted); font-size:11px; }
+  svg .t { fill:var(--fg); font-size:13px; font-weight:600; }
+  ul { padding-left:1.3em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Assignment 4: Multi-View Transformers</h1>
+<p class="meta">16-825 Learning for 3D Vision &middot; Andrew ID: jfu2</p>
+<nav>
+  <a href="#part1">1. Data</a>
+  <a href="#part2">2. Mini-LVSM</a>
+  <a href="#part3">3. Mini-VGGT</a>
+</nav>
+
+<!-- ============================ PART 1 ============================ -->
+<h2 id="part1">1. Multi-View Data Preprocessing</h2>
+
+<h3>1.2 Unprojection (original world frame, meters)</h3>
+<figure>
+  <img src="data/q1_unprojection.png" alt="Unprojection screenshot" onerror="ph(this,'Screenshot: unprojection viewer (data/q1_unprojection.png)')">
+  <figcaption>Points and cameras after Q1.1&ndash;1.2, in the original world frame.</figcaption>
+</figure>
+
+<h3>1.3 Canonicalization</h3>
+<figure>
+  <img src="data/q1_canonicalization.png" alt="Canonicalization screenshot" onerror="ph(this,'Screenshot: canonicalization viewer, showing first camera center and centroid distance (data/q1_canonicalization.png)')">
+  <figcaption>Canonicalized geometry. Camera 0 is the identity at the origin; the valid-point centroid is at distance 1.</figcaption>
+</figure>
+
+<h3>1.7 <code>check_data.py</code> output</h3>
+<table>
+  <thead><tr><th>Sample</th><th>Views</th><th>Res.</th><th>Valid depth</th><th>Max point reproj. (px)</th><th>Max ray reproj. (px)</th><th>Centroid dist.</th></tr></thead>
+  <tbody>
+    <tr><td>e050c15a8d_frame_007080</td><td>8</td><td>224</td><td>0.978</td><td>1.13e-4</td><td>1.09e-4</td><td>1.0000</td></tr>
+    <tr><td>5f99900f09_frame_002820</td><td>8</td><td>224</td><td>0.990</td><td>1.23e-4</td><td>1.11e-4</td><td>1.0000</td></tr>
+    <tr><td>47b37eb6f9_frame_002720</td><td>8</td><td>224</td><td>0.961</td><td>9.88e-5</td><td>8.90e-5</td><td>1.0000</td></tr>
+    <tr><td>4c5c60fa76_frame_006690</td><td>8</td><td>224</td><td>0.752</td><td>1.16e-4</td><td>1.07e-4</td><td>1.0000</td></tr>
+  </tbody>
+</table>
+<p>Batch shapes (B=2, V=8): <code>rgb (2,8,3,224,224)</code>, <code>depth (2,8,1,224,224)</code>,
+<code>K (2,8,3,3)</code>, <code>T_world_from_camera (2,8,4,4)</code>, <code>points_world (2,8,3,224,224)</code>,
+<code>ray_origins/ray_directions (2,8,3,224,224)</code>, <code>plucker (2,8,6,224,224)</code>,
+<code>scene_scale (2)</code>. Reprojection errors are about 1e-4 px (threshold 0.01 px) and the centroid distance is 1.
+
+<h3>Explanations</h3>
+<p><b>Canonicalization.</b> Every training sample is re-expressed in the coordinate frame of its first camera:
+each pose becomes <code>T_i' = T_0<sup>-1</sup> T_i</code>, so camera 0 is the identity. The scene is then divided by one
+shared scale, the distance from the origin to the centroid of all valid points, applied to translations, depth and points
+(rotations are unchanged and the centroid is not subtracted). This removes the arbitrary world origin, orientation and metric
+unit of each scan, so every sample has the same conventions and a similar size, and the model only has to
+predict geometry relative to the first view.</p>
+<p><b>World-space ray directions.</b> For pixel <code>(u,v)</code> the camera-space direction is
+<code>K<sup>-1</sup>[u,v,1]<sup>T</sup></code> (the point at z&nbsp;=&nbsp;1). Rotating it by the camera-to-world rotation
+<code>R</code> and normalizing gives a unit direction in the canonical world frame; the ray origin is the camera center
+(the pose translation). Unlike unprojection, no depth is used, so a ray describes only where a pixel looks, which is why
+it is available for a target view whose depth is unknown.</p>
+<p><b>Plücker moment.</b> A ray is encoded as <code>[d, m]</code> with <code>m = o &times; d</code>. Because <code>d</code> is a unit
+vector, <code>|m|</code> is the distance from the world origin to the line, and <code>m</code> is the same for any point
+<code>o</code> chosen on the ray (moving <code>o</code> by <code>t d</code> adds <code>t (d &times; d) = 0</code>). The six numbers
+therefore identify a 3D line uniquely and vary smoothly, which makes them a convenient per-pixel camera encoding.</p>
+
+<!-- ============================ PART 2 ============================ -->
+<h2 id="part2">2. Novel-View Synthesis with Mini-LVSM</h2>
+
+<h3>2.1 Overfitting</h3>
+
+<table>
+  <thead><tr><th>Final overfit result</th><th>PSNR (dB)</th><th>SSIM</th></tr></thead>
+  <tbody>
+    <tr><td>Validation on the fixed batch</td><td>30.98</td><td>0.872</td></tr>
+  </tbody>
+</table>
+<p class="note">The training PSNR of 25.40 dB is the average over all 2000 steps, which includes the early steps from random initialization.</p>
+<figure>
+  <img src="data/q21_overfit_val_epoch000.jpg" alt="Overfit visualization">
+  <figcaption><code>val_epoch000.png</code>: source views, ground truth, prediction (left to right).</figcaption>
+</figure>
+
+<h3>2.2 Training and evaluation</h3>
+<p><b>Training settings.</b> Mini-LVSM, 14.6M parameters: patch size 8, width 384, 8 transformer layers, head dim 64, MLP ratio 4, QK-norm.
+8 views per sample at 224&times;224, of which <b>2 are sources</b> and 6 are targets; batch size 4 scenes, 56 steps per epoch, 100 epochs (5,600 steps).
+AdamW, lr 2e-4, weight decay 0.05, betas (0.9, 0.95), 200 warmup steps then cosine decay to 10%, gradient clipping 1.0, bfloat16 autocast,
+MSE loss, seed 825. About 28 s per epoch (&asymp;47 min).</p>
+
+<div class="grid">
+  <figure><div id="c_psnr"></div></figure>
+  <figure><div id="c_loss"></div></figure>
+  <figure><div id="c_ssim"></div></figure>
+</div>
+
+<h3>Ablation: number of source views &times; target-ray conditioning (validation)</h3>
+<table>
+  <thead><tr><th>Source views</th><th>Conditioning</th><th>PSNR (dB)</th><th>SSIM</th><th>#target images</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>correct</td><td><b>15.20</b></td><td><b>0.558</b></td><td>196</td></tr>
+    <tr><td>1</td><td>shuffled</td><td>11.79</td><td>0.487</td><td>196</td></tr>
+    <tr><td>1</td><td>none</td><td>12.46</td><td>0.530</td><td>196</td></tr>
+    <tr><td>2</td><td>correct</td><td><b>16.15</b></td><td><b>0.560</b></td><td>168</td></tr>
+    <tr><td>2</td><td>shuffled</td><td>11.48</td><td>0.472</td><td>168</td></tr>
+    <tr><td>2</td><td>none</td><td>12.43</td><td>0.528</td><td>168</td></tr>
+    <tr><td>4</td><td>correct</td><td><b>16.90</b></td><td><b>0.575</b></td><td>112</td></tr>
+    <tr><td>4</td><td>shuffled</td><td>11.58</td><td>0.472</td><td>112</td></tr>
+    <tr><td>4</td><td>none</td><td>12.46</td><td>0.538</td><td>112</td></tr>
+  </tbody>
+</table>
+<p class="note"><code>correct</code>: true target rays; <code>shuffled</code>: rays of a different target view; <code>none</code>: all-zero rays.
+With a fixed 8 views per sample, more source views leave fewer target images, so the three source settings are averaged over different target sets.</p>
+
+<h3>Visualizations</h3>
+<p class="note">Training visualizations on validation data. Each row is one target view; columns are the source views, the ground truth, then the prediction.</p>
+<div class="grid">
+  <figure><img src="data/train_val_epoch000.jpg" alt="epoch 0"><figcaption>Epoch 0</figcaption></figure>
+  <figure><img src="data/train_val_epoch050.jpg" alt="epoch 50"><figcaption>Epoch 50</figcaption></figure>
+  <figure><img src="data/train_val_epoch095.jpg" alt="epoch 95"><figcaption>Epoch 95</figcaption></figure>
+</div>
+<p class="note">Evaluation visualizations of the best checkpoint (rows: targets; columns: sources, ground truth, prediction).</p>
+<div class="grid">
+  <figure><img src="data/eval_S1_correct.jpg" alt="S1 correct"><figcaption>1 source, correct</figcaption></figure>
+  <figure><img src="data/eval_S1_shuffled.jpg" alt="S1 shuffled"><figcaption>1 source, shuffled</figcaption></figure>
+  <figure><img src="data/eval_S1_none.jpg" alt="S1 none"><figcaption>1 source, none</figcaption></figure>
+  <figure><img src="data/eval_S2_correct.jpg" alt="S2 correct"><figcaption>2 sources, correct</figcaption></figure>
+  <figure><img src="data/eval_S2_shuffled.jpg" alt="S2 shuffled"><figcaption>2 sources, shuffled</figcaption></figure>
+  <figure><img src="data/eval_S2_none.jpg" alt="S2 none"><figcaption>2 sources, none</figcaption></figure>
+  <figure><img src="data/eval_S4_correct.jpg" alt="S4 correct"><figcaption>4 sources, correct</figcaption></figure>
+  <figure><img src="data/eval_S4_shuffled.jpg" alt="S4 shuffled"><figcaption>4 sources, shuffled</figcaption></figure>
+  <figure><img src="data/eval_S4_none.jpg" alt="S4 none"><figcaption>4 sources, none</figcaption></figure>
+</div>
+
+<h3>Discussion</h3>
+<ul>
+  <li><b>Number of source views.</b> With correct rays, PSNR rises from 15.20 dB (1 source) to 16.15 dB (2) and 16.90 dB (4), and SSIM from 0.558 to 0.575.
+  The gain is steady but modest, and it appears for 1 and 4 sources even though training always used 2, so the model can use whatever number
+  of sources it is given. More sources cover more of the scene that a target may see. The set of target images differs between settings (196/168/112), so these differences are indicative rather than strictly paired.</li>
+  <li><b>Ray conditioning.</b> Correct rays are clearly best (16.15 dB at 2 sources) against 12.43 dB with no rays and 11.48 dB with shuffled rays. The target rays are the only
+  information about which viewpoint to render, so the model relies on them. Shuffled rays are worse than no rays because they point to a wrong, but confident, viewpoint, while zero rays only remove information.
+  The SSIM gap is smaller (0.560 vs 0.528 for no rays), which suggests that predictions have limited structure even with correct rays.</li>
+  <li><b>Quality and limitations.</b> In the visualizations the predictions are blurry and show the 8&times;8 patch grid; they capture the coarse colors and layout (window, carpet, furniture) but not
+  fine detail. The overfit run reaches 31 dB on one fixed batch while held-out validation reaches 16&ndash;17 dB, so the model is far from its capacity on training data but generalizes weakly.
+  Likely reasons are the small training set (224 scenes), the short schedule (5,600 steps), a deterministic MSE objective that favors blurry averages, and a small 14.6M-parameter model. We did not run experiments isolating these factors.</li>
+</ul>
+
+<h3>2.3 Bonus: Analysis and Exploration</h3>
+<p><b>Question.</b> Does adding an SSIM term to the MSE loss improve SSIM, PSNR and visual sharpness of the synthesized views?</p>
+<p><b>Setup.</b> Same model, data, schedule and seed as the Q2.2 baseline; only the loss changes from <code>MSE</code> to
+<code>MSE + 0.1 &middot; (1 &minus; SSIM)</code> (SSIM averaged over all target images, enabled with <code>LVSM_LOSS=mse_ssim</code>).
+Both runs are evaluated on the validation split (28 scenes) at the checkpoint with the highest validation PSNR (the selection rule of the training script), with the same source-view and ray-conditioning ablation as in Q2.2.
+The first table is the training configuration (2 source views, correct rays). Each setting was trained once.</p>
+<table>
+  <thead><tr><th>Loss</th><th>Val PSNR (dB)</th><th>Val SSIM</th><th>Best epoch</th><th>Seconds / epoch</th></tr></thead>
+  <tbody>
+    <tr><td>MSE (baseline)</td><td><b>16.15</b></td><td>0.560</td><td>99</td><td>27.9</td></tr>
+    <tr><td>MSE + 0.1 &middot; (1 &minus; SSIM)</td><td>15.53</td><td><b>0.577</b></td><td>96</td><td>28.4</td></tr>
+    <tr><td>Difference</td><td>&minus;0.62</td><td>+0.017</td><td></td><td>+0.5</td></tr>
+  </tbody>
+</table>
+<p class="note">Epochs are counted from 0. Because the best checkpoint is chosen by validation PSNR, the PSNR of the SSIM run is not penalized by the selection; the validation <i>loss</i> of the two runs is not comparable because it includes the SSIM term in one run.</p>
+<table>
+  <thead><tr><th>Source views</th><th>Conditioning</th><th>MSE PSNR</th><th>MSE SSIM</th><th>MSE+SSIM PSNR</th><th>MSE+SSIM SSIM</th><th>&Delta; PSNR</th><th>&Delta; SSIM</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>correct</td><td>15.20</td><td>0.558</td><td>14.87</td><td>0.575</td><td>&minus;0.34</td><td>+0.017</td></tr>
+    <tr><td>1</td><td>shuffled</td><td>11.79</td><td>0.487</td><td>11.87</td><td>0.513</td><td>+0.07</td><td>+0.027</td></tr>
+    <tr><td>1</td><td>none</td><td>12.46</td><td>0.530</td><td>12.41</td><td>0.544</td><td>&minus;0.05</td><td>+0.014</td></tr>
+    <tr><td>2</td><td>correct</td><td>16.15</td><td>0.560</td><td>15.53</td><td>0.577</td><td>&minus;0.62</td><td>+0.017</td></tr>
+    <tr><td>2</td><td>shuffled</td><td>11.48</td><td>0.472</td><td>11.66</td><td>0.506</td><td>+0.18</td><td>+0.034</td></tr>
+    <tr><td>2</td><td>none</td><td>12.43</td><td>0.528</td><td>12.39</td><td>0.540</td><td>&minus;0.05</td><td>+0.012</td></tr>
+    <tr><td>4</td><td>correct</td><td>16.90</td><td>0.575</td><td>15.94</td><td>0.591</td><td>&minus;0.95</td><td>+0.016</td></tr>
+    <tr><td>4</td><td>shuffled</td><td>11.58</td><td>0.472</td><td>11.81</td><td>0.513</td><td>+0.23</td><td>+0.041</td></tr>
+    <tr><td>4</td><td>none</td><td>12.46</td><td>0.538</td><td>12.42</td><td>0.550</td><td>&minus;0.03</td><td>+0.011</td></tr>
+  </tbody>
+</table>
+<div class="grid">
+  <figure><div id="c_s_psnr"></div></figure>
+  <figure><div id="c_s_ssim"></div></figure>
+</div>
+<div class="grid">
+  <figure><img src="data/train_val_epoch095.jpg" alt="MSE epoch 95"><figcaption>MSE loss, epoch 95 (columns: two source views, ground truth, prediction).</figcaption></figure>
+  <figure><img src="data/q23_ssim_val_epoch095.jpg" alt="MSE+SSIM epoch 95"><figcaption>MSE + SSIM loss, epoch 95 (same layout).</figcaption></figure>
+</div>
+
+<p class="note">Evaluation visualizations of the best checkpoints (2 source views, correct rays; rows: targets; columns: two sources, ground truth, prediction).</p>
+<div class="grid">
+  <figure><img src="data/eval_S2_correct.jpg" alt="MSE, 2 sources, correct"><figcaption>MSE loss</figcaption></figure>
+  <figure><img src="data/eval_ssim_S2_correct.jpg" alt="MSE+SSIM, 2 sources, correct"><figcaption>MSE + SSIM loss</figcaption></figure>
+</div>
+
+<h4>Discussion</h4>
+<ul>
+  <li><b>SSIM improves, PSNR drops.</b> Adding the SSIM term raises validation SSIM from 0.560 to 0.577 (+0.017) and lowers PSNR from 16.15 to 15.53 dB (&minus;0.62 dB). This is the expected trade-off: the loss now partly optimizes structural similarity instead of only the pixel-wise squared error that PSNR measures.</li>
+  <li><b>The SSIM gain is consistent, the PSNR loss is not.</b> Across all 9 ablation settings, SSIM is higher with the SSIM term (+0.011 to +0.041). PSNR, however, drops only for correct rays (&minus;0.34, &minus;0.62 and &minus;0.95 dB for 1, 2 and 4 sources) and is almost unchanged without rays (&minus;0.03 to &minus;0.05 dB) or slightly higher with shuffled rays (+0.07 to +0.23 dB). The PSNR cost is therefore concentrated in the setting where the model actually renders the right view.</li>
+  <li><b>Source views and ray conditioning.</b> With the SSIM term, more source views still help (PSNR 14.87 &rarr; 15.53 &rarr; 15.94 dB, SSIM 0.575 &rarr; 0.577 &rarr; 0.591 for 1, 2, 4 sources), but the PSNR gain from 1 to 4 sources is smaller than for MSE (+1.07 vs +1.70 dB); the SSIM gain is similar (+0.016 vs +0.017). Correct rays remain clearly best for both losses, so the conclusion of Q2.2 about the importance of target rays is unchanged.</li>
+  <li><b>Early training.</b> The SSIM advantage is largest at the start (0.515 vs 0.384 at epoch 0) and settles to about 0.01&ndash;0.02 later. The PSNR gap is small at epoch 0 (0.07 dB), peaks around epoch 25 (about 1.0 dB) and narrows to about 0.6 dB at the end, so the two curves are still converging slowly rather than having crossed.</li>
+  <li><b>Visual quality.</b> In the epoch-95 and evaluation visualizations both predictions are blurry and neither recovers fine detail. The MSE+SSIM prediction looks slightly smoother, with a weaker visible 8&times;8 patch grid, whereas the MSE prediction shows more blocky patch boundaries; we do not see a clear gain in sharpness. This is a visual impression from the four targets of one validation scene, not a measurement.</li>
+  <li><b>Cost.</b> The SSIM term adds only about 0.5 s per epoch (28.4 vs 27.9 s).</li>
+  <li><b>Limitations.</b> One run per setting and one SSIM weight (0.1), which we did not tune, so the differences, especially the small SSIM gain, may be within run-to-run variation; a smaller weight might keep more of the PSNR. I evaluated only on the validation split. The visual comparison shows one setting (2 source views, correct rays) on a single scene.</li>
+</ul>
+
+<!-- ============================ PART 3 ============================ -->
+<h2 id="part3">3. Multi-View Geometry with Mini-VGGT</h2>
+
+<h3>3.1 Overfitting</h3>
+<figure>
+  <img src="data/q31_loss_curve.png" alt="VGGT overfit loss curve">
+  <figcaption>Overfit loss (total, camera, depth).</figcaption>
+</figure>
+<table>
+  <thead><tr><th>Epoch 40, fixed clip</th><th>Depth AbsRel</th><th>Depth &delta;1</th><th>Rot. error</th><th>Trans. error</th><th>Pose AUC@5</th><th>Pose AUC@15</th></tr></thead>
+  <tbody><tr><td>Overfit</td><td>0.036</td><td>0.956</td><td>0.26&deg;</td><td>0.54&deg;</td><td>0.957</td><td>0.983</td></tr></tbody>
+</table>
+<figure>
+  <img src="data/q31_geometry.png" alt="Overfit GT vs prediction" onerror="ph(this,'Screenshot: GT vs predicted geometry, overfit clip (data/q31_geometry.png)')">
+  <figcaption>Ground truth (left) and prediction (right) for the overfit clip. The cameras and the room layout match closely; the predicted point cloud is slightly noisier.</figcaption>
+</figure>
+
+<h3>3.2 Training and evaluation</h3>
+<p><b>Training settings.</b> Frozen DINOv2 ViT-B/14 encoder, 8 frame/global attention pairs (16 blocks), width 384, 6 heads; camera head with cross-view blocks and a depth head with RGB refinement.
+8 views per sample at 224&times;224, sampling range 32, batch size 16 (14 steps per epoch), 1000 epochs (&asymp;14k steps).
+AdamW, lr 6e-4, weight decay 0.01, 10 warmup epochs then cosine decay to 5%, loss weights camera 5.0 and depth 1.0, bfloat16, 4 data workers, seed 825.
+About 21 s per epoch (&asymp;6 h on one A10G). <code>best.pt</code> is the checkpoint with the lowest validation loss.</p>
+<figure>
+  <img src="data/q32_loss_curve.png" alt="VGGT training curves">
+  <figcaption>Training and validation loss (total, camera, depth).</figcaption>
+</figure>
+
+<p>Evaluation: 8 views from the first 32 prepared frames, 224 px, seed 825, full splits (28 scenes each).</p>
+<table>
+  <thead><tr><th>Metric</th><th>Validation</th><th>Test</th></tr></thead>
+  <tbody>
+    <tr><td>Depth AbsRel (lower is better)</td><td>0.149</td><td>0.164</td></tr>
+    <tr><td>Depth &delta;1</td><td>0.815</td><td>0.793</td></tr>
+    <tr><td>Rotation AUC @5&deg; / 15&deg; / 30&deg;</td><td>0.189 / 0.499 / 0.694</td><td>0.203 / 0.523 / 0.720</td></tr>
+    <tr><td>Translation AUC @5&deg; / 15&deg; / 30&deg;</td><td>0.017 / 0.081 / 0.191</td><td>0.007 / 0.060 / 0.172</td></tr>
+    <tr><td>Joint pose AUC @5&deg; / 15&deg; / 30&deg;</td><td>0.001 / 0.059 / 0.167</td><td>0.001 / 0.041 / 0.155</td></tr>
+    <tr><td>Mean rotation error</td><td>12.2&deg;</td><td>9.8&deg;</td></tr>
+    <tr><td>Mean translation-direction error</td><td>41.8&deg;</td><td>41.0&deg;</td></tr>
+  </tbody>
+</table>
+
+<h3>GT vs. predicted geometry (four validation scenes)</h3>
+<p class="note">Left: ground truth; right: predicted cameras and depth (frozen-DINO baseline, <code>best.pt</code>). Camera 0 is red. The two panels were captured in the interactive viewer and their viewing angles are not identical.</p>
+<div class="grid" style="grid-template-columns:1fr">
+  <figure><img src="data/q32_scene1.png" alt="Scene 1" onerror="ph(this,'Screenshot: scene 1 (data/q32_scene1.png)')"><figcaption>Scene 1 (09c1414f1b, dining room): the camera cluster and the overall room outline are recovered, but the predicted point cloud is bloated and the window and wall structure is lost.</figcaption></figure>
+  <figure><img src="data/q32_scene2.png" alt="Scene 2" onerror="ph(this,'Screenshot: scene 2 (21d970d8de)')"><figcaption>Scene 2 (21d970d8de): the cameras are placed close to the ground truth, but the predicted points are noisier and the walls and ceiling are stretched and scattered.</figcaption></figure>
+  <figure><img src="data/q32_scene3.png" alt="Scene 3" onerror="ph(this,'Screenshot: scene 3 (280b83fcf3)')"><figcaption>Scene 3 (280b83fcf3, narrow hallway): the cameras are close to the ground truth, but the long thin hallway is compressed and deformed in the prediction.</figcaption></figure>
+  <figure><img src="data/q32_scene4.png" alt="Scene 4" onerror="ph(this,'Screenshot: scene 4 (2b1dc6d6a5)')"><figcaption>Scene 4 (2b1dc6d6a5, office): the camera order along the trajectory is preserved but their spacing differs, and the point cloud is smeared diagonally so the chair is barely recognizable.</figcaption></figure>
+</div>
+
+<h3>Discussion</h3>
+<ul>
+  <li><b>Held-out depth.</b> Depth transfers reasonably: AbsRel 0.149 on validation and 0.164 on test, with &delta;1 of 0.815 and 0.793. This is clearly worse than the overfit clip (AbsRel 0.036), so the depth head does not reach that accuracy on unseen scenes.</li>
+  <li><b>Held-out cameras.</b> Rotation is much better than translation. Rotation AUC reaches 0.69/0.72 at 30&deg; (mean error 12.2&deg;/9.8&deg;), but translation-direction AUC is only 0.19/0.17 at 30&deg; (mean error about 41&deg;).
+  The joint pose AUC is limited by the weaker translation, giving only 0.167/0.155 at 30&deg; and close to zero at 5&deg;. Camera pose is the main failure on held-out scenes.</li>
+  <li><b>Possible reasons.</b> Frames come from a 32-frame window of a video, so many view pairs have short baselines, for which the translation direction is poorly determined and sensitive to small errors. The training set is also small (224 scenes).
+  The loss curves have not fully flattened by epoch 1000 (the camera loss is still decreasing), so longer training could help; we did not test this. Test results are close to validation results, so there is no sign that selecting <code>best.pt</code> on validation overfit to it.</li>
+</ul>
+
+<h3>3.3 Bonus: Analysis and Exploration</h3>
+<p><b>Question.</b> How does the number of input views affect Mini-VGGT's accuracy and cost at evaluation time?</p>
+<p><b>Setup.</b> We evaluate the single baseline checkpoint from Q3.2 (<code>best.pt</code>, trained with 8 views and a frozen DINOv2) on the full test split (28 scenes) with
+<code>--num-views</code> set to 2, 4, 8 and 16, and nothing else changed (batch size 4, seed 825, 224&nbsp;px, one NVIDIA A10G).
+Views are the reference frame 0 plus the first <i>V</i>&minus;1 frames of a per-scene seeded random permutation of the first 32 prepared frames, so the sets are nested
+(the 2-view set is contained in the 4-view set, and so on). The 8-view row matches the Q3.2 test result up to small numerical differences (at most about 0.002 in the AUC values; this sweep used batch size 4). No model was retrained.</p>
+
+<table>
+  <thead><tr><th>Views</th><th>Pose pairs</th><th>Depth AbsRel &darr;</th><th>Depth &delta;1 &uarr;</th><th>Depth RMSE (norm.) &darr;</th><th>Eval time (s)</th></tr></thead>
+  <tbody>
+    <tr><td>2</td><td>28</td><td>0.130</td><td>0.849</td><td>0.191</td><td>6</td></tr>
+    <tr><td>4</td><td>168</td><td>0.150</td><td>0.820</td><td>0.197</td><td>7</td></tr>
+    <tr><td>8</td><td>784</td><td>0.164</td><td>0.793</td><td>0.207</td><td>8</td></tr>
+    <tr><td>16</td><td>3360</td><td>0.175</td><td>0.769</td><td>0.230</td><td>13</td></tr>
+  </tbody>
+</table>
+<table>
+  <thead><tr><th>Views</th><th>Rot. error</th><th>Trans. error</th><th>Rotation AUC @5&deg;/15&deg;/30&deg;</th><th>Translation AUC @5&deg;/15&deg;/30&deg;</th><th>Joint AUC @5&deg;/15&deg;/30&deg;</th></tr></thead>
+  <tbody>
+    <tr><td>2</td><td>10.2&deg;</td><td>44.2&deg;</td><td>0.279 / 0.545 / 0.729</td><td>0.007 / 0.110 / 0.229</td><td>0.000 / 0.052 / 0.161</td></tr>
+    <tr><td>4</td><td>8.9&deg;</td><td>38.2&deg;</td><td>0.236 / 0.576 / 0.757</td><td>0.006 / 0.071 / 0.192</td><td>0.005 / 0.050 / 0.165</td></tr>
+    <tr><td>8</td><td>9.8&deg;</td><td>41.0&deg;</td><td>0.202 / 0.523 / 0.719</td><td>0.007 / 0.060 / 0.172</td><td>0.002 / 0.041 / 0.154</td></tr>
+    <tr><td>16</td><td>9.7&deg;</td><td>41.5&deg;</td><td>0.192 / 0.523 / 0.720</td><td>0.010 / 0.067 / 0.180</td><td>0.001 / 0.043 / 0.156</td></tr>
+  </tbody>
+</table>
+<p class="note">Eval time is the wall-clock time of the whole evaluation command (Python start-up, checkpoint loading, data loading and the forward passes), so it is only a coarse indication of cost; GPU memory was not measured.
+Pose metrics use all pairs of views, so the number of pairs grows as <i>V</i>(<i>V</i>&minus;1)/2 per scene.</p>
+
+<div class="grid">
+  <figure><div id="c_v_abs"></div></figure>
+  <figure><div id="c_v_d1"></div></figure>
+  <figure><div id="c_v_pose"></div></figure>
+  <figure><div id="c_v_time"></div></figure>
+</div>
+
+<h3>Discussion</h3>
+<ul>
+  <li><b>Depth gets worse with more views.</b> AbsRel increases steadily from 0.130 (2 views) to 0.150, 0.164 and 0.175 (16 views), and &delta;1 drops from 0.849 to 0.769, so the 16-view result is about 35% worse in AbsRel than the 2-view result.
+  The best depth is obtained with fewer views than the model was trained on (8), so the trend is not simply &ldquo;more input is better&rdquo;.</li>
+  <li><b>Camera pose shows no clear trend.</b> Mean rotation error stays between 8.9&deg; and 10.2&deg; and rotation AUC@30&deg; between 0.72 and 0.76 with no monotonic change; translation-direction error stays near 38&ndash;44&deg; and the joint AUC@30&deg; near 0.15&ndash;0.17.
+  Because the 2-view setting has only 28 pose pairs (one per scene) and the 4-view setting 168, and pairs within a scene are not independent, differences of this size, especially the high 2-view AUC@5&deg;, should not be over-interpreted.</li>
+  <li><b>Cost grows with the number of views.</b> The whole evaluation took 6, 7, 8 and 13 s. The jump at 16 views is consistent with global attention operating on all <i>V</i>&times;<i>N</i> tokens at once, whose cost grows faster than linearly in <i>V</i>, but this timing includes fixed overheads and we did not profile the model separately.</li>
+  <li><b>Possible explanations (not tested).</b> (i) The extra views are random frames from a 32-frame window and can lie farther from the reference view, so the pooled depth error includes harder, less overlapping views. (ii) The model was trained only with 8 views, so a larger number of tokens in global attention is a train/test mismatch; however, 2 and 4 views are also different from training and perform better, so mismatch alone does not explain the monotonic trend.
+  (iii) The scene scale used to normalize depth is recomputed from the chosen views, so the normalization differs slightly between settings.</li>
+  <li><b>Limitations.</b> This is an evaluation-only study of one checkpoint and one seed; we did not retrain with other view counts, so we cannot separate the effect of the training/test mismatch from the difficulty of the extra views, and we did not measure memory.
+  A natural follow-up is to train with a random number of views per step and repeat this sweep.</li>
+</ul>
+
+</main>
+
+<script>
+// Show a labelled placeholder when a screenshot has not been added yet.
+function ph(img, text) {
+  var d = document.createElement('div');
+  d.className = 'todo';
+  d.textContent = text;
+  img.replaceWith(d);
+}
+</script>
+<script src="data/lvsm_log.js"></script>
+<script src="data/lvsm_ssim_log.js"></script>
+<script>
+// Minimal inline-SVG line chart (no external libraries).
+function lineChart(id, title, ylab, series, opts) {
+  opts = opts || {};
+  var W = 440, H = 280, m = {l:52, r:12, t:30, b:36};
+  var xs = [], ys = [];
+  series.forEach(function (s) { s.pts.forEach(function (p) { xs.push(p[0]); ys.push(p[1]); }); });
+  var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+  var y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+  var pad = (y1 - y0) * 0.06 || 1; y0 -= pad; y1 += pad;
+  var sx = function (x) { return m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r); };
+  var sy = function (y) { return H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b); };
+  var g = '';
+  for (var i = 0; i <= 4; i++) {
+    var v = y0 + (y1 - y0) * i / 4, y = sy(v);
+    g += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y + '" y2="' + y + '" stroke="currentColor" stroke-opacity=".12"/>' +
+         '<text x="' + (m.l - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + v.toFixed(v < 1 ? 3 : 1) + '</text>';
+  }
+  if (opts.xticks) {
+    opts.xticks.forEach(function (t) {
+      g += '<text x="' + sx(t[0]) + '" y="' + (H - m.b + 16) + '" text-anchor="middle">' + t[1] + '</text>';
+    });
+  } else {
+    for (var j = 0; j <= 4; j++) {
+      var xv = x0 + (x1 - x0) * j / 4;
+      g += '<text x="' + sx(xv) + '" y="' + (H - m.b + 16) + '" text-anchor="middle">' + Math.round(xv) + '</text>';
+    }
+  }
+  var lines = '', legend = '';
+  series.forEach(function (s, k) {
+    var d = s.pts.map(function (p, n) { return (n ? 'L' : 'M') + sx(p[0]).toFixed(1) + ' ' + sy(p[1]).toFixed(1); }).join(' ');
+    lines += '<path d="' + d + '" fill="none" stroke="' + s.color + '" stroke-width="2"/>';
+    legend += '<rect x="' + (W - m.r - 110) + '" y="' + (m.t + 4 + k * 16) + '" width="10" height="3" fill="' + s.color + '"/>' +
+              '<text x="' + (W - m.r - 95) + '" y="' + (m.t + 9 + k * 16) + '">' + s.name + '</text>';
+  });
+  document.getElementById(id).innerHTML =
+    '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="' + title + '">' +
+    '<text class="t" x="' + m.l + '" y="18">' + title + '</text>' + g + lines + legend +
+    '<text x="' + (W / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + (opts.xlab || 'Epoch') + '</text>' +
+    '<text x="12" y="' + (H / 2) + '" transform="rotate(-90 12 ' + (H / 2) + ')" text-anchor="middle">' + ylab + '</text></svg>';
+}
+(function () {
+  var L = LVSM_LOG, blue = '#2563eb', orange = '#ea580c';
+  var pick = function (k) { return L.map(function (r) { return [r.e, r[k]]; }); };
+  lineChart('c_psnr', 'PSNR', 'dB', [{name:'Train', color:blue, pts:pick('trp')}, {name:'Validation', color:orange, pts:pick('vp')}]);
+  lineChart('c_loss', 'MSE loss', 'loss', [{name:'Train', color:blue, pts:pick('trl')}, {name:'Validation', color:orange, pts:pick('vl')}]);
+  lineChart('c_ssim', 'Validation SSIM', 'SSIM', [{name:'Validation', color:orange, pts:pick('vs')}]);
+})();
+// Q2.3: MSE vs. MSE+SSIM loss, validation curves.
+(function () {
+  var L = LVSM_SSIM_LOG, blue = '#2563eb', orange = '#ea580c';
+  var pick = function (k) { return L.map(function (r) { return [r.e, r[k]]; }); };
+  lineChart('c_s_psnr', 'Validation PSNR', 'dB', [{name:'MSE', color:blue, pts:pick('bp')}, {name:'MSE + SSIM', color:orange, pts:pick('sp')}]);
+  lineChart('c_s_ssim', 'Validation SSIM', 'SSIM', [{name:'MSE', color:blue, pts:pick('bs')}, {name:'MSE + SSIM', color:orange, pts:pick('ss')}]);
+})();
+// Q3.3: number of views (x axis is log2 of the view count).
+(function () {
+  var blue = '#2563eb', orange = '#ea580c', green = '#16a34a';
+  var X = [1, 2, 3, 4], o = {xlab: 'Number of views (log scale)', xticks: [[1,'2'],[2,'4'],[3,'8'],[4,'16']]};
+  var pts = function (ys) { return X.map(function (x, i) { return [x, ys[i]]; }); };
+  lineChart('c_v_abs', 'Depth AbsRel (lower is better)', 'AbsRel', [{name:'Test', color:blue, pts:pts([0.1300, 0.1505, 0.1641, 0.1754])}], o);
+  lineChart('c_v_d1', 'Depth δ1 (higher is better)', 'δ1', [{name:'Test', color:blue, pts:pts([0.8493, 0.8199, 0.7934, 0.7689])}], o);
+  lineChart('c_v_pose', 'Pose AUC @30°', 'AUC', [
+    {name:'Rotation', color:blue, pts:pts([0.7286, 0.7565, 0.7195, 0.7200])},
+    {name:'Translation', color:orange, pts:pts([0.2286, 0.1917, 0.1717, 0.1796])},
+    {name:'Joint', color:green, pts:pts([0.1607, 0.1651, 0.1542, 0.1560])}], o);
+  lineChart('c_v_time', 'Evaluation time', 'seconds', [{name:'Test split', color:blue, pts:pts([6, 7, 8, 13])}], o);
+})();
+</script>
+</body>
+</html>

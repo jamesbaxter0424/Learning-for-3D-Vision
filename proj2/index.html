@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>16-825 Assignment 2: Single View to 3D</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { max-width: 1100px; margin: 40px auto; padding: 0 24px; color: #222; background: #fff; font: 16px/1.6 Arial, sans-serif; }
+    h1 { font-size: 32px; line-height: 1.25; }
+    h2 { margin-top: 48px; padding-bottom: 8px; border-bottom: 1px solid #ddd; font-size: 25px; }
+    h3 { margin-top: 28px; font-size: 20px; }
+    a { color: #1762a4; }
+    nav { padding: 12px 0; border-bottom: 1px solid #ddd; }
+    nav a { display: inline-block; margin-right: 20px; }
+    img { display: block; max-width: 100%; height: auto; margin: auto; }
+    figure { margin: 18px 0; }
+    figcaption { text-align: center; color: #555; font-size: 13px; margin-top: 6px; }
+    .fitting, .curves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .example { border: 1px solid #ddd; padding: 10px; }
+    .example figcaption { text-align: left; }
+    .note { font-size: 14px; color: #555; }
+    table { width: 100%; border-collapse: collapse; margin: 18px 0; }
+    th, td { padding: 9px 12px; border: 1px solid #ddd; text-align: left; }
+    th { background: #f5f5f5; }
+    .lr-comparison { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .lr-comparison figure { margin: 0; border: 1px solid #ddd; padding: 6px; }
+    .case-label { margin: 24px 0 10px; font-size: 17px; }
+    footer { margin-top: 45px; padding: 15px 0; border-top: 1px solid #ddd; font-size: 13px; color: #555; }
+    @media (max-width: 720px) { body { margin: 24px auto; padding: 0 16px; } .fitting, .curves, .lr-comparison { grid-template-columns: 1fr; } h1 { font-size: 27px; } }
+  </style>
+</head>
+<body>
+  <h1>Assignment 2: Single View to 3D</h1>
+  <nav aria-label="Sections"><a href="#part1">1. Loss Functions</a><a href="#part2">2. Reconstruction</a><a href="#learning-rate">2.4 Learning Rate</a><a href="#occlusion">2.5 Occlusion</a><a href="#implicit">3.1 Implicit Network</a></nav>
+
+  <section id="part1">
+    <h2>1. Exploring Loss Functions</h2>
+    <p>The geometry is directly optimized in these experiments. The animations compare the optimized representation with the ground truth.</p>
+    <div class="fitting">
+      <figure><img src="assets/vis/1_1_voxel.gif" alt="Optimized voxel grid and ground truth" loading="lazy"><figcaption>1.1 Fitting a voxel grid</figcaption></figure>
+      <figure><img src="assets/vis/1_2_point.gif" alt="Optimized point cloud and ground truth" loading="lazy"><figcaption>1.2 Fitting a point cloud</figcaption></figure>
+      <figure><img src="assets/vis/1_3_mesh.gif" alt="Optimized mesh and ground truth" loading="lazy"><figcaption>1.3 Fitting a mesh</figcaption></figure>
+    </div>
+    <p><strong>Voxel:</strong> Binary cross-entropy with logits supervises occupancy. </p>
+    <p><strong>Point cloud:</strong> A custom symmetric squared Chamfer loss matches the two point sets. </p>
+    <p><strong>Mesh:</strong> Sampled-surface Chamfer loss is combined with uniform Laplacian regularization to encourage smooth geometry.</p>
+  </section>
+
+  <section id="part2">
+    <h2>2. Reconstructing 3D from a Single View</h2>
+    <p>A ResNet18 encoder produces a 512-dimensional image feature. Each decoder maps this feature to a different 3D representation. Each image below shows the input RGB, predicted geometry, and ground-truth mesh, from left to right.</p>
+
+    <h3>2.1 Image to Voxel Grid</h3>
+    <p>A fully connected layer followed by 3D transposed convolutions predicts a 32 &times; 32 &times; 32 occupancy grid. Marching cubes extracts the surface at occupancy 0.5.</p>
+    <figure class="example"><img src="assets/vis/basic_voxel/q2_vox_000.png" alt="Voxel reconstruction: test 000" loading="lazy"><figcaption>Test example 000</figcaption></figure>
+    <figure class="example"><img src="assets/vis/basic_voxel/q2_vox_002.png" alt="Voxel reconstruction: test 002" loading="lazy"><figcaption>Test example 002</figcaption></figure>
+    <figure class="example"><img src="assets/vis/basic_voxel/q2_vox_005.png" alt="Voxel reconstruction: test 005" loading="lazy"><figcaption>Test example 005</figcaption></figure>
+
+    <h3>2.2 Image to Point Cloud</h3>
+    <p>An MLP with dimensions 512 &rarr; 1024 &rarr; 2048 &rarr; 3000 predicts 1,000 unordered 3D points, trained with Chamfer loss.</p>
+    <figure class="example"><img src="assets/vis/basic_point/q2_point_000.png" alt="Point-cloud reconstruction: test 000" loading="lazy"><figcaption>Test example 000</figcaption></figure>
+    <figure class="example"><img src="assets/vis/basic_point/q2_point_002.png" alt="Point-cloud reconstruction: test 002" loading="lazy"><figcaption>Test example 002</figcaption></figure>
+    <figure class="example"><img src="assets/vis/basic_point/q2_point_005.png" alt="Point-cloud reconstruction: test 005" loading="lazy"><figcaption>Test example 005</figcaption></figure>
+
+    <h3>2.3 Image to Mesh</h3>
+    <p>An MLP predicts offsets for the 2,562 vertices of a level-4 ico-sphere. The loss combines sampled-surface Chamfer distance and Laplacian smoothing.</p>
+    <figure class="example"><img src="assets/vis/basic_mesh/q2_mesh_000.png" alt="Mesh reconstruction: test 000" loading="lazy"><figcaption>Test example 000</figcaption></figure>
+    <figure class="example"><img src="assets/vis/basic_mesh/q2_mesh_002.png" alt="Mesh reconstruction: test 002" loading="lazy"><figcaption>Test example 002</figcaption></figure>
+    <figure class="example"><img src="assets/vis/basic_mesh/q2_mesh_005.png" alt="Mesh reconstruction: test 005" loading="lazy"><figcaption>Test example 005</figcaption></figure>
+
+    <h3>Quantitative Comparison</h3>
+    <div class="curves">
+      <figure><img src="assets/F1_eval/eval_vox.png" alt="Voxel F1 evaluation curve" loading="lazy"><figcaption>Voxel</figcaption></figure>
+      <figure><img src="assets/F1_eval/eval_point.png" alt="Point-cloud F1 evaluation curve" loading="lazy"><figcaption>Point cloud</figcaption></figure>
+      <figure><img src="assets/F1_eval/eval_mesh.png" alt="Mesh F1 evaluation curve" loading="lazy"><figcaption>Mesh</figcaption></figure>
+    </div>
+    <table><thead><tr><th>Representation</th><th>Avg F1@0.05 (/100)</th></tr></thead><tbody><tr><td>Voxel grid</td><td>47.580</td></tr><tr><td>Point cloud</td><td>77.834</td></tr><tr><td>Mesh</td><td>74.490</td></tr></tbody></table>
+    <p>The reported validation averages show point cloud &gt; mesh &gt; voxel at threshold 0.05. Point clouds can represent geometry without the fixed connectivity of a mesh template, while connected mesh surfaces provide a continuity prior. A 32&sup3; voxel grid can lose thin structures such as chair legs. Mesh predictions may still contain folds, and a higher F1 at a relaxed distance threshold does not guarantee better topology or fine detail.</p>
+  </section>
+
+  <section id="learning-rate">
+    <h2>2.4 Effect of Learning Rate</h2>
+    <p>The voxel model is compared using learning rates of 1e-4, 4e-4, and 1e-3. All three available experiment checkpoints record step 6000. The same test indices, 000, 002, and 005, are shown below.</p>
+    <table><thead><tr><th>Learning Rate</th><th>Avg F1@0.05 (/100)</th></tr></thead><tbody><tr><td>1e-4</td><td>39.953</td></tr><tr><td>4e-4</td><td><strong>47.580</strong></td></tr><tr><td>1e-3</td><td>30.298</td></tr></tbody></table>
+    <h3 class="case-label">Test Example 000</h3>
+    <div class="lr-comparison">
+      <figure><img src="assets/vis/1e_4_voxel/q2_vox_000.png" alt="Test 000 with learning rate 1e-4" loading="lazy"><figcaption>Learning rate: 1e-4</figcaption></figure>
+      <figure><img src="assets/vis/4e_4_voxel/q2_vox_000.png" alt="Test 000 with learning rate 4e-4" loading="lazy"><figcaption>Learning rate: 4e-4</figcaption></figure>
+      <figure><img src="assets/vis/1e_3_voxel/q2_vox_000.png" alt="Test 000 with learning rate 1e-3" loading="lazy"><figcaption>Learning rate: 1e-3</figcaption></figure>
+    </div>
+    <h3 class="case-label">Test Example 002</h3>
+    <div class="lr-comparison">
+      <figure><img src="assets/vis/1e_4_voxel/q2_vox_002.png" alt="Test 002 with learning rate 1e-4" loading="lazy"><figcaption>Learning rate: 1e-4</figcaption></figure>
+      <figure><img src="assets/vis/4e_4_voxel/q2_vox_002.png" alt="Test 002 with learning rate 4e-4" loading="lazy"><figcaption>Learning rate: 4e-4</figcaption></figure>
+      <figure><img src="assets/vis/1e_3_voxel/q2_vox_002.png" alt="Test 002 with learning rate 1e-3" loading="lazy"><figcaption>Learning rate: 1e-3</figcaption></figure>
+    </div>
+    <h3 class="case-label">Test Example 005</h3>
+    <div class="lr-comparison">
+      <figure><img src="assets/vis/1e_4_voxel/q2_vox_005.png" alt="Test 005 with learning rate 1e-4" loading="lazy"><figcaption>Learning rate: 1e-4</figcaption></figure>
+      <figure><img src="assets/vis/4e_4_voxel/q2_vox_005.png" alt="Test 005 with learning rate 4e-4" loading="lazy"><figcaption>Learning rate: 4e-4</figcaption></figure>
+      <figure><img src="assets/vis/1e_3_voxel/q2_vox_005.png" alt="Test 005 with learning rate 1e-3" loading="lazy"><figcaption>Learning rate: 1e-3</figcaption></figure>
+    </div>
+    <p>Among the three tested learning rates, <strong>4e-4 achieves the highest average F1@0.05 (47.580)</strong>, followed by 1e-4 (39.953) and 1e-3 (30.298). The 4e-4 run exceeds 1e-4 by 7.627 F1 points and 1e-3 by 17.282 points under the same specified training iteration budget. Thus, 4e-4 is the best-performing setting in these reported runs, not necessarily the optimal learning rate for every training configuration.</p>
+    <p>In example 005, the 1e-3 result contains small disconnected fragments, while lower learning rates retain part of the chair back. This qualitative observation is consistent with the lower average F1 of the 1e-3 run. A larger learning rate may make updates less stable, while 1e-4 may need more iterations to converge. The intermediate rate may offer a better balance between progress and stability within this training budget. These are hypotheses: F1 alone does not establish the optimization dynamics or prove underfitting or instability.</p>
+  </section>
+
+  <section id="occlusion">
+    <h2>2.5 Model Interpretation: Input Occlusion</h2>
+    <p>For each test image, the upper, middle, or lower third of the foreground bounding box is filled with black. The same voxel checkpoint predicts geometry from the original and masked images without retraining. F1@0.05 uses 1,000 surface samples, with fixed GT samples shared across all four variants of each example and metric seed 0.</p>
+    <table><thead><tr><th>Test Example</th><th>Input</th><th>F1@0.05 (/100)</th><th>Drop from Original</th></tr></thead><tbody>
+      <tr><td>000</td><td>Original</td><td>87.135</td><td>+0.000</td></tr>
+      <tr><td>000</td><td>Upper</td><td>54.648</td><td>+32.487</td></tr>
+      <tr><td>000</td><td>Middle</td><td>85.792</td><td>+1.342</td></tr>
+      <tr><td>000</td><td>Lower</td><td>59.836</td><td>+27.298</td></tr>
+      <tr><td>002</td><td>Original</td><td>68.980</td><td>+0.000</td></tr>
+      <tr><td>002</td><td>Upper</td><td>67.322</td><td>+1.659</td></tr>
+      <tr><td>002</td><td>Middle</td><td>49.166</td><td>+19.814</td></tr>
+      <tr><td>002</td><td>Lower</td><td>82.386</td><td>-13.406</td></tr>
+      <tr><td>005</td><td>Original</td><td>30.515</td><td>+0.000</td></tr>
+      <tr><td>005</td><td>Upper</td><td>31.014</td><td>-0.499</td></tr>
+      <tr><td>005</td><td>Middle</td><td>65.043</td><td>-34.528</td></tr>
+      <tr><td>005</td><td>Lower</td><td>5.258</td><td>+25.257</td></tr>
+    </tbody></table>
+    <p class="note">Drop = original F1 minus masked-input F1, in F1 points. Positive values indicate degradation; negative values indicate improvement. Values are computed before rounding, so displayed differences may differ by 0.001 when calculated from the rounded F1 values.</p>
+    <figure class="example"><img src="assets/vis/q25_occlusion/vox_000/comparison.png" alt="Original and upper, middle, lower occlusion results for test 000" loading="lazy"><figcaption>Test example 000: original and three occlusion conditions</figcaption></figure>
+    <figure class="example"><img src="assets/vis/q25_occlusion/vox_002/comparison.png" alt="Original and upper, middle, lower occlusion results for test 002" loading="lazy"><figcaption>Test example 002: original and three occlusion conditions</figcaption></figure>
+    <figure class="example"><img src="assets/vis/q25_occlusion/vox_005/comparison.png" alt="Original and upper, middle, lower occlusion results for test 005" loading="lazy"><figcaption>Test example 005: original and three occlusion conditions</figcaption></figure>
+    <p><strong>Example 000:</strong> Upper and lower occlusion substantially reduce F1 by 32.487 and 27.298 points, while middle occlusion changes it by only 1.342 points. For this input, the prediction is more sensitive to information in the upper and lower image bands.</p>
+    <p><strong>Example 002:</strong> Middle occlusion produces the largest drop (19.814 points), whereas lower occlusion improves F1 from 68.980 to 82.386. </p>
+    <p><strong>Example 005:</strong> Lower occlusion reduces F1 from 30.515 to 5.258, while middle occlusion improves it to 65.043. Thus, removing image information does not uniformly reduce the measured reconstruction quality. Suppression of misleading image cues is one possible explanation, but these three examples do not establish the cause or demonstrate a general benefit from occlusion.</p>
+    <p>Under lower occlusion, example 005 retains only 3 occupied voxels, with precision 100.0 but recall only 2.7. The low F1 shows that a small matching fragment can have high precision yet miss almost the entire target surface. Its mean absolute probability change is only about 0.017, illustrating that small probability changes near occupancy 0.5 can substantially alter the extracted surface.</p>
+  </section>
+
+  <section id="implicit">
+    <h2>3.1 Implicit Occupancy Network</h2>
+    <p>The implicit decoder predicts occupancy as a function of an image feature and a 3D query coordinate: <strong>f(image feature, x, y, z)</strong>.</p>
+    <p>A 32 &times; 32 &times; 32 meshgrid is generated in [-1, 1]&sup3;. Each coordinate is concatenated with the 512-dimensional feature and passed through an MLP: <strong>515 &rarr; 256 &rarr; 256 &rarr; 128 &rarr; 1</strong>. The 32,768 queries are processed in chunks of 2048. Outputs are occupancy logits, trained with binary cross-entropy; sigmoid converts them to probabilities for evaluation.</p>
+    <figure class="example"><img src="assets/implicit_model/q2_vox_000.png" alt="Implicit reconstruction: test 000" loading="lazy"><figcaption>Implicit network: test example 000</figcaption></figure>
+    <figure class="example"><img src="assets/implicit_model/q2_vox_002.png" alt="Implicit reconstruction: test 002" loading="lazy"><figcaption>Implicit network: test example 002</figcaption></figure>
+    <figure class="example"><img src="assets/implicit_model/q2_vox_005.png" alt="Implicit reconstruction: test 005" loading="lazy"><figcaption>Implicit network: test example 005</figcaption></figure>
+    <figure><img src="assets/implicit_model/eval_vox.png" alt="Implicit experiment F1 curve" loading="lazy" style="max-width: 520px"><figcaption>Implicit evaluation curve; older output names still use “vox”.</figcaption></figure>
+    <p>The supplied curve gives an approximate F1@0.05 of 11.3, below the explicit voxel baseline. The fragmented predictions suggest several possible explanations. <strong>One possibility is a bias toward predicting empty space:</strong> if empty locations dominate the target grid, the unweighted binary cross-entropy loss may favor conservative occupancy predictions, allowing loss to decrease even when substantial parts of the chair are missed. If many occupancy probabilities remain below or near 0.5, surface extraction could retain only small fragments.</p>
+    <p><strong>Another possibility is limited geometric learning in the simple MLP.</strong> Unlike the convolutional decoder, it has no explicit local convolutional structure, which may make it harder to learn coherent surfaces and thin chair parts from a global image feature. <strong>Training configuration may also contribute:</strong> the learning rate and iteration budget used for the voxel baseline may not suit this decoder, and the implicit model may require different settings or more training to converge. These are plausible hypotheses, not confirmed causes; checking occupancy distributions, training curves, and controlled decoder comparisons would help distinguish them.</p>
+  </section>
+  <footer>16-825 &middot; Assignment 2</footer>
+</body>
+</html>

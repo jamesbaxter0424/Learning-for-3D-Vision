@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assignment 3 — James Fu</title>
+  <style>
+    body { max-width: 960px; margin: 32px auto; padding: 0 18px; font-family: Arial, sans-serif; font-size: 16px; line-height: 1.6; color: #222; }
+    h1, h2, h3 { line-height: 1.3; }
+    h2 { margin-top: 44px; border-bottom: 1px solid #bbb; padding-bottom: 6px; }
+    a { color: #124b8a; }
+    table { border-collapse: collapse; margin: 16px 0; max-width: 100%; }
+    th, td { border: 1px solid #bbb; padding: 7px 10px; text-align: left; vertical-align: top; }
+    img { max-width: 100%; height: auto; }
+    figure { margin: 18px 0; display: inline-block; vertical-align: top; max-width: 100%; }
+    figcaption { max-width: 740px; font-size: 14px; }
+    .pair figure { margin-right: 18px; }
+    .pending { background: #fff2d6; padding: 2px 5px; }
+    code { overflow-wrap: anywhere; }
+    .table-wrap { overflow-x: auto; }
+    footer { border-top: 1px solid #bbb; margin-top: 40px; font-size: 14px; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Assignment 3: Volume Rendering, NeRF, and 3D Gaussian Splatting</h1>
+  <p><strong>James Fu</strong> · Andrew ID: <strong>jfu2</strong> · 16-825 Learning for 3D Vision</p>
+  <p>This report presents differentiable volume rendering, image-based scene optimization, NeRF extensions, and Gaussian rasterization and training. All figures below are results from my implementation.</p>
+  <nav aria-label="Report sections">
+    <p><a href="#part1">1. Volume rendering</a> · <a href="#part2">2. Box optimization</a> · <a href="#part3">3. NeRF</a> · <a href="#part4-1">4.1 View dependence</a> · <a href="#part4-2">4.2 Coarse/fine</a> · <a href="#part4-3">4.3 VolSDF</a> · <a href="#part5">5. Gaussian rasterization</a> · <a href="#part6">6. Truck training</a> · <a href="#part7-1">7.1 Spherical harmonics</a> · <a href="#part7-2">7.2 Harder scene</a></p>
+  </nav>
+</header>
+<main>
+<section id="part1">
+  <h2>1. Differentiable Volume Rendering</h2>
+  <h3>1.3 Ray sampling</h3>
+  <p>I generated a 2D pixel grid in [−1, 1], following the PyTorch3D image-axis convention. Pixel coordinates with a depth of 1 were unprojected into world space. Each ray starts at the camera center, and its direction is the normalized vector toward the unprojected point.</p>
+  <div class="pair">
+    <figure><img src="assets/part1_grid.png" width="256" height="256" alt="Normalized pixel coordinates shown as colors"><figcaption>Normalized pixel grid.</figcaption></figure>
+    <figure><img src="assets/part1_rays.png" width="256" height="256" alt="Absolute values of world-space ray directions"><figcaption>Ray direction visualization.</figcaption></figure>
+  </div>
+  <h3>1.4 Point sampling</h3>
+  <p>For each ray, I uniformly sampled 64 distances between 0 and 5 and computed points using <code>p(t) = o + td</code>. Both the sample positions and distances are stored in the RayBundle.</p>
+  <figure><img src="assets/part1_samples.png" width="256" height="256" loading="lazy" alt="Point samples along a subset of camera rays"><figcaption>A subset of rays is shown to keep the point-cloud visualization readable.</figcaption></figure>
+  <h3>1.5 Color and depth aggregation</h3>
+  <p>I implemented emission–absorption rendering with <code>αᵢ = 1 − exp(−σᵢΔtᵢ)</code>, <code>Tᵢ = exp(−Σⱼ&lt;ᵢ σⱼΔtⱼ)</code>, and <code>wᵢ = Tᵢαᵢ</code>. The first sample has transmittance 1. RGB is <code>Σᵢ wᵢcᵢ</code>, and depth is <code>Σᵢ wᵢtᵢ</code>.</p>
+  <div class="pair">
+    <figure><img src="assets/part1_box.gif" width="256" height="256" loading="lazy" alt="Orbit rendering of the provided implicit box"><figcaption>Provided box rendered at 256 × 256 from 20 views.</figcaption></figure>
+    <figure><img src="assets/part1_depth.png" width="256" height="256" loading="lazy" alt="Box depth map normalized by its maximum"><figcaption>Depth divided by its maximum value, as required.</figcaption></figure>
+  </div>
+</section>
+
+<section id="part2">
+  <h2>2. Optimizing a Basic Implicit Volume</h2>
+  <p>I randomly selected 4,096 pixels per image and minimized the RGB mean squared error between the rendered box and four provided target images with known camera poses. Adam optimized the box center and three side lengths; the renderer remained the same as in Part 1.</p>
+  <p>The supplied training configuration uses 1,000 epochs, an initial learning rate of 0.0005, and 256 × 256 images.</p>
+  <div class="pair">
+    <figure><img src="assets/part2_before.png" width="256" height="256" loading="lazy" alt="Box before optimization from camera zero"><figcaption>Before training, camera 0.</figcaption></figure>
+    <figure><img src="assets/part2_after.png" width="256" height="256" loading="lazy" alt="Box after optimization from camera zero"><figcaption>After training, same camera.</figcaption></figure>
+  </div>
+  <figure><img src="assets/part2_box.gif" width="256" height="256" loading="lazy" alt="Orbit rendering of the optimized box"><figcaption>Optimized box viewed along an orbit. The camera moves; the box is fixed.</figcaption></figure>
+  <table>
+    <thead><tr><th>Required parameter</th><th>Final value, rounded to two decimals</th></tr></thead>
+    <tbody>
+      <tr><td>Box center</td><td id="box-center">(0.25, 0.25, 0.00)</td></tr>
+      <tr><td>Box side lengths</td><td id="box-sides">(2.01, 1.50, 1.50)</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="part3">
+  <h2>3. Optimizing a Neural Radiance Field</h2>
+  <p>I represented the Lego scene with a position-dependent MLP. Six positional-encoding frequencies plus the original xyz coordinates produce 39 input features. The backbone has six linear layers, 128-dimensional hidden features, and an input skip at layer index 3. Separate linear heads output density through ReLU and RGB through Sigmoid. Viewing direction is not used in this part.</p>
+  <table>
+    <tbody>
+      <tr><th>Images / resolution</th><td>100 training views / 128 × 128</td></tr>
+      <tr><th>Training</th><td>250 epochs; Adam; RGB MSE</td></tr>
+      <tr><th>Initial learning rate</th><td>0.0005, multiplied by 0.8<sup>e/50</sup> after e scheduler steps</td></tr>
+      <tr><th>Sampling</th><td>1,024 rays per update; 128 points per ray; near/far = 2/6</td></tr>
+    </tbody>
+  </table>
+  <figure><img src="assets/part3_lego.gif" width="256" height="256" loading="lazy" alt="Position-only NeRF rendering of the Lego bulldozer"><figcaption>Novel-view rendering of the Lego scene. Native resolution: 128 × 128.</figcaption></figure>
+  <p>The yellow body, bucket, tracks, and base are recognizable and remain broadly consistent across views. Small components and edges are still blurred, with a faint artifact below the base. The final displayed batch MSE at epoch 249 was 0.004146. This is a single training batch value, not an epoch average or a held-out metric. The originally saved GIF was produced at epoch 240 under the earlier periodic rendering schedule.</p>
+</section>
+
+<section id="part4-1">
+  <h2>4.1 View Dependence</h2>
+  <p>I added direction information only to the color branch, keeping density dependent on position. The normalized camera-to-sample ray direction is encoded with two frequencies, producing 15 features. These are concatenated with the 128 position features and passed through a 143 → 64 → 3 color MLP with ReLU and a final Sigmoid.</p>
+  <p>The materials configuration uses 128 × 128 images, 1,024 rays per update, 128 samples per ray over distances 1–7, and Adam with an initial learning rate of 0.0001. The recorded checkpoint reached epoch 250; the configured range is epochs 0–250.</p>
+  <figure><img src="assets/part4_1_materials.gif" width="256" height="256" loading="lazy" alt="View-dependent NeRF rendering of the materials scene"><figcaption>Materials scene with view-dependent color.</figcaption></figure>
+  <p>Multiple objects and their different colors can be distinguished, although material details and boundaries remain soft. Direction dependence allows the model to express highlights that cannot be represented by a fixed color at each position. However, a high-capacity direction branch can also memorize training views or compensate for incorrect geometry, reducing consistency at unseen viewpoints.</p>
+  <p>Using only two directional frequencies and introducing direction late in the network limits this capacity while retaining view-dependent appearance. This is a design trade-off, not proof that overfitting is eliminated. No matched materials experiment without direction input was recorded, so I do not claim a measured improvement over a position-only baseline.</p>
+</section>
+
+<section id="part4-2">
+  <h2>4.2 Coarse/Fine Sampling</h2>
+  <p>I trained two independent position-only NeRF networks. The coarse pass evaluates 64 uniformly spaced points. Its detached rendering weights define a piecewise-constant PDF between sample midpoints. Inverse-CDF sampling selects 64 additional distances; the fine network evaluates the sorted union of the original and new samples, totaling 128 points. I add a small positive weight before normalization to handle empty rays. Evaluation uses deterministic quantiles.</p>
+  <p>Both networks receive RGB supervision: <code>L = MSE(Cfine, Cgt) + MSE(Ccoarse, Cgt)</code>. The fine network produces the displayed RGB and depth. Training used 250 epochs, 128 × 128 images, 1,024 rays per update, and Adam with an initial learning rate of 0.0005.</p>
+  <div class="pair">
+    <figure><img src="assets/part3_lego.gif" width="256" height="256" loading="lazy" alt="Uniform-sampling NeRF baseline"><figcaption>Part 3: one network, 128 uniform samples.</figcaption></figure>
+    <figure><img src="assets/part4_2_lego.gif" width="256" height="256" loading="lazy" alt="Hierarchical coarse and fine NeRF rendering"><figcaption>Part 4.2: coarse/fine sampling, final fine output.</figcaption></figure>
+  </div>
+  <h3>Speed and quality trade-off</h3>
+  <p>The hierarchical result preserves the main Lego structure, with recognizable bucket, tracks, and body. Differences in fine details are subtle at 128 × 128, and some edge artifacts remain. The method spends more fine samples near regions that contributed to the coarse rendering instead of distributing all samples uniformly.</p>
+  <table>
+    <thead><tr><th>Method</th><th>Networks</th><th>Point queries per ray</th></tr></thead>
+    <tbody><tr><td>Part 3</td><td>1</td><td>128</td></tr><tr><td>Part 4.2</td><td>2</td><td>64 coarse + 128 fine = 192</td></tr></tbody>
+  </table>
+  <p>This configuration increases point queries by 50%, introduces a second network, and adds PDF construction and sampling overhead. It is therefore not an equal-compute comparison, and hierarchical sampling is not automatically faster. In the recorded PSC run, the median completed-epoch training-loop throughput was 39.84 updates/s over 250 epochs; periodic rendering is excluded. A same-hardware timing of the Part 3 baseline was not recorded, so a measured speedup cannot be reported.</p>
+  <p>The last displayed batch loss was 0.007766, summing coarse and fine MSE. It is not directly comparable to the single-network loss in Part 3.</p>
+</section>
+
+<section id="part4-3">
+  <h2>4.3 VolSDF</h2>
+  <p>I implemented a neural signed distance field with negative values inside the object and positive values outside. Its zero level set defines the surface. The distance network uses six linear layers with 128-dimensional hidden features and six positional-encoding frequencies. It predicts a residual added to a radius-1 sphere SDF; zero-initializing the final residual layer starts training from a sphere. A separate two-layer color MLP predicts RGB through Sigmoid.</p>
+  <p>The density conversion is the scaled Laplace CDF applied to the negative SDF:</p>
+  <p><code>σ(s) = α × 0.5 exp(−s/β)</code> for <code>s ≥ 0</code>, and <code>σ(s) = α × [1 − 0.5 exp(s/β)]</code> for <code>s &lt; 0</code>.</p>
+  <p>The objective combines RGB MSE with <code>0.02 × mean((‖∇s‖₂ − 1)²)</code>. The Eikonal term encourages distance-like spatial gradients. I compared β = 0.10, 0.05, and 0.02 while keeping α = 10 and the other configured settings unchanged: 250 epochs, 128 × 128 images, 1,024 rays per update, 128 samples per ray over distances 2–6, and an initial Adam learning rate of 0.0005. The color and geometry branches do not use viewing direction.</p>
+  <h3>Selected result: β = 0.02</h3>
+  <div class="pair">
+    <figure><img src="assets/part4_3_beta002_color.gif" width="256" height="256" loading="lazy" alt="VolSDF color rendering at beta 0.02"><figcaption>Selected volume-rendered color, β = 0.02.</figcaption></figure>
+    <figure><img src="assets/part4_3_beta002_geometry.gif" width="256" height="256" loading="lazy" alt="Surface extracted from the beta 0.02 VolSDF zero level set"><figcaption>Selected marching-cubes surface at SDF = 0, β = 0.02.</figcaption></figure>
+  </div>
+  <p>I selected β = 0.02 for the clearest overall RGB rendering and the more localized base and vehicle structure among these three runs. The recovered surface still has irregular edges and imperfect small components, and its geometry is not evaluated against a ground-truth mesh. A nonempty extracted mesh establishes recovery of a zero level set, not exact surface accuracy.</p>
+  <h3>Parameters and required questions</h3>
+  <ol>
+    <li><strong>What do α and β do?</strong> α scales the density and therefore absorption. β sets the width of the smooth transition around the zero level set. At the surface the density is α/2; inside, it approaches α, and outside it decays toward zero.</li>
+    <li><strong>How do high and low β bias the learned SDF?</strong> A high β spreads density across a wider neighborhood of the surface, allowing a more diffuse rendering and weaker localization of the boundary. A low β makes density more tightly coupled to the surface. The exact geometric displacement also depends on α, sampling, and image supervision; it is not necessarily a uniform expansion or contraction.</li>
+    <li><strong>Which is easier to train?</strong> A larger β is generally easier early in training because useful image gradients extend farther from the current surface. With a very small β, coarse ray samples can miss the narrow transition and provide weaker optimization signals.</li>
+    <li><strong>Which can give a more accurate surface?</strong> A smaller β can better localize the boundary if the optimization converges and ray sampling is sufficiently dense. If β is too small for the sampling budget, training can instead become unstable or inaccurate.</li>
+  </ol>
+  <h3>Hyperparameter comparison</h3>
+  <p>All three runs completed 250 epochs and produced color and geometry renderings. Each GIF contains 20 views at 128 × 128. The table reports the final training batch objective, which includes the Eikonal term; it is neither an epoch average nor a held-out metric.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>β (α = 10)</th><th>Color</th><th>Geometry</th><th>Final batch loss</th><th>Observation</th></tr></thead>
+    <tbody>
+      <tr><td>0.10</td><td><img src="assets/part4_3_beta010_color.gif" width="128" height="128" loading="lazy" alt="VolSDF color at beta 0.10"></td><td><img src="assets/part4_3_beta010_geometry.gif" width="128" height="128" loading="lazy" alt="VolSDF geometry at beta 0.10"></td><td>0.009025</td><td>Soft RGB boundaries and the broadest, most rounded base. Small vehicle structures appear smoothed together.</td></tr>
+      <tr><td>0.05</td><td><img src="assets/part4_3_color.gif" width="128" height="128" loading="lazy" alt="VolSDF color at beta 0.05"></td><td><img src="assets/part4_3_geometry.gif" width="128" height="128" loading="lazy" alt="VolSDF geometry at beta 0.05"></td><td>0.007572</td><td>Lowest final batch objective; a more localized base than 0.10, but visible colored haze and speckles around the object in some views.</td></tr>
+      <tr><td><strong>0.02, selected</strong></td><td><img src="assets/part4_3_beta002_color.gif" width="128" height="128" loading="lazy" alt="VolSDF color at beta 0.02"></td><td><img src="assets/part4_3_beta002_geometry.gif" width="128" height="128" loading="lazy" alt="VolSDF geometry at beta 0.02"></td><td>0.007649</td><td>Cleaner surrounding background and more distinct RGB details in the inspected views. Geometry retains smaller structures, with some roughness remaining.</td></tr>
+    </tbody>
+  </table></div>
+  <figure><img src="assets/part4_3_beta_comparison.png" width="768" height="560" loading="lazy" alt="The same camera view at beta 0.10, 0.05 and 0.02, with RGB above extracted geometry"><figcaption>Same-view comparison: β = 0.10, 0.05, 0.02 from left to right. Top: RGB. Bottom: geometry. All images use frame 6.</figcaption></figure>
+  <p>A smaller β narrows the density transition, which is consistent with the sharper localization seen here. The sphere initialization supplies a surface from the start, and the Eikonal term encourages distance-like gradients. The β = 0.02 run trains successfully at the current sampling budget, although this does not imply that reducing β further would improve it.</p>
+  <p>β = 0.05 has a slightly lower final batch loss than β = 0.02, but the latter is preferable in the inspected renderings. A single image-space training loss does not rank geometric quality. These are one run per setting, without a controlled common random seed, so the comparison supports a qualitative choice among the available runs rather than a statistically established optimum.</p>
+</section>
+
+<section id="part5">
+  <h2>5. 3D Gaussian Rasterization</h2>
+  <p>I implemented 3D covariance construction from rotation and scale, projection to 2D means and covariances, and evaluation of the 2D Gaussian power. Gaussians behind the camera are removed and the remainder are sorted from near to far. Alpha and transmittance are then accumulated to produce RGB, depth, and a silhouette mask. The implementation passed all four supplied Gaussian unit tests.</p>
+  <p>The scene contains 283,873 pretrained chair Gaussians. Rendering uses 32 camera views at 256 × 256, with minibatch splatting to control memory. No scene training is performed in this part.</p>
+  <figure><img src="assets/part5_chair.gif" width="768" height="256" loading="lazy" alt="Chair rendering with DC-only colors, depth, and silhouette"><figcaption>Left to right: RGB using DC-only color, depth, and silhouette mask.</figcaption></figure>
+</section>
+
+<section id="part6">
+  <h2>6. Training 3D Gaussian Representations</h2>
+  <p>I initialized 10,000 isotropic Gaussians from the provided truck point cloud and optimized their means, log-scales, colors, and opacity logits. Rotations are not optimized for isotropic Gaussians. Each update renders one training view with a black background and minimizes standard L1 image loss.</p>
+  <table>
+    <thead><tr><th>Parameter / setting</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td>Mean learning rate</td><td>0.0001</td></tr><tr><td>Log-scale learning rate</td><td>0.005</td></tr>
+      <tr><td>Color learning rate</td><td>0.01</td></tr><tr><td>Opacity-logit learning rate</td><td>0.01</td></tr>
+      <tr><td>Optimizer / iterations</td><td>Adam / 1,000</td></tr><tr><td>Training resolution</td><td>160 × 90</td></tr>
+      <tr><td>Held-out mean PSNR</td><td id="truck-psnr">28.737 dB</td></tr>
+      <tr><td>Held-out mean SSIM</td><td id="truck-ssim">0.934</td></tr>
+    </tbody>
+  </table>
+  <figure><img src="assets/part6_progress.gif" width="512" height="256" loading="lazy" alt="Truck training progress, predictions above ground truth"><figcaption>Training progress. Top: predictions; bottom: ground truth. The web montage is resized; all 50 saved frames are retained.</figcaption></figure>
+  <figure><img src="assets/part6_final.gif" width="320" height="180" loading="lazy" alt="Final Gaussian truck reconstruction from training cameras"><figcaption>Final reconstruction over the training camera sequence. Native resolution: 160 × 90.</figcaption></figure>
+  <p>The trained representation recovers the blue body, wheels, and overall truck silhouette. Small details remain soft. The held-out evaluation reports a mean PSNR of 28.737 dB and a mean SSIM of 0.934, indicating substantial agreement with the reference images while leaving reconstruction error.</p>
+</section>
+
+<section id="part7-1">
+  <h2>7.1 Rendering Using Spherical Harmonics</h2>
+  <p>I loaded the pretrained chair's degree-0 through degree-3 real spherical harmonic coefficients: 16 coefficients for each RGB channel. For each Gaussian, I normalize the camera-to-Gaussian direction, evaluate the 16 basis functions, sum their RGB-weighted contributions, add 0.5, and clamp negative values to zero. Gaussian positions, scales, rotations, and opacities remain unchanged; no SH training is performed.</p>
+  <figure><img src="assets/part5_chair.gif" width="768" height="256" loading="lazy" alt="Chair with DC-only colors"><figcaption>Part 5: DC-only color. RGB, depth, mask.</figcaption></figure>
+  <figure><img src="assets/part7_1_sh.gif" width="768" height="256" loading="lazy" alt="Chair rendered using all degree-three SH coefficients"><figcaption>Part 7.1: full SH color along the same camera path. RGB, depth, mask.</figcaption></figure>
+  <h3>Same-view RGB comparisons</h3>
+  <figure><img src="assets/part7_1_compare_000.png" width="512" height="280" loading="lazy" alt="Frame zero: DC-only on left, full SH on right"><figcaption>Frame 000. Full SH gives the green upholstery darker and more varied shading, making the gold pattern stand out more strongly. The chair outline remains the same.</figcaption></figure>
+  <figure><img src="assets/part7_1_compare_008.png" width="512" height="280" loading="lazy" alt="Frame eight: DC-only on left, full SH on right"><figcaption>Frame 008. The oblique view shows changes in the green fabric and bright frame details. Stretched splats and floating artifacts remain in both versions; changing color alone does not repair geometry.</figcaption></figure>
+  <figure><img src="assets/part7_1_compare_016.png" width="512" height="280" loading="lazy" alt="Frame sixteen: DC-only on left, full SH on right"><figcaption>Frame 016. Changes are subtler here: local contrast and fabric brightness differ, while the frame and silhouette closely match. The effect of SH depends on the viewing direction.</figcaption></figure>
+</section>
+
+<section id="part7-2">
+  <h2>7.2 Training on a Harder Scene</h2>
+  <p>I trained 10,000 isotropic Gaussians on materials from random initialization. The baseline reuses the truck's optimizer rates and L1 loss, with <code>init_type="random"</code>. Both experiments use seed 0, 1,000 updates, 128 × 128 images, and 512 Gaussians per splat. The initial scene is random in both cases; no ground-truth point cloud is used.</p>
+  <h3>Changes in the improved configuration</h3>
+  <ol>
+    <li>Multiply the initial random means by 4, expanding coordinate standard deviation from 0.2 to 0.8 to cover more of the multi-object scene.</li>
+    <li>Set initial isotropic scales to 0.03 instead of the original random values below approximately 0.01.</li>
+    <li>Set initial opacity to 0.1 instead of sigmoid(8), reducing initial occlusion.</li>
+    <li>Increase the mean learning rate to 0.002 and exponentially decay it to 0.0002 over training. Other parameter rates and the L1 loss are unchanged.</li>
+  </ol>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Setting / result</th><th>Baseline</th><th>Improved</th></tr></thead>
+    <tbody>
+      <tr><td>Mean learning rate</td><td>0.0001</td><td>0.002 → 0.0002</td></tr>
+      <tr><td>Log-scale / color / opacity-logit LR</td><td>0.005 / 0.01 / 0.01</td><td>0.005 / 0.01 / 0.01</td></tr>
+      <tr><td>Iterations</td><td>1,000</td><td>1,000</td></tr>
+      <tr><td>Mean PSNR (dB)</td><td>17.487</td><td>22.576</td></tr>
+      <tr><td>Mean SSIM</td><td>0.624</td><td>0.816</td></tr>
+      <tr><td>Final displayed training L1</td><td>0.088</td><td>0.039</td></tr>
+    </tbody>
+  </table></div>
+  <p>Evaluation uses the same 100-view validation split in both runs, following the supplied script; these are not test-split metrics. The improved run gains <strong>5.089 dB PSNR</strong> and <strong>0.192 SSIM</strong>. Each result is from one seed. Because several settings changed together, the experiment establishes the combined effect, not the individual contribution of each change.</p>
+  <h3>Baseline</h3>
+  <figure><img src="assets/part7_2_baseline_progress.gif" width="512" height="256" loading="lazy" alt="Baseline materials Gaussian training progress"><figcaption>Baseline training progress. Predictions above ground truth; all 50 saved frames retained.</figcaption></figure>
+  <figure><img src="assets/part7_2_baseline_final.gif" width="256" height="256" loading="lazy" alt="Baseline final materials reconstruction"><figcaption>Baseline final training-view sequence.</figcaption></figure>
+  <h3>Improved</h3>
+  <figure><img src="assets/part7_2_improved_progress.gif" width="512" height="256" loading="lazy" alt="Improved materials Gaussian training progress"><figcaption>Improved training progress, using the same display cameras as the baseline.</figcaption></figure>
+  <figure><img src="assets/part7_2_improved_final.gif" width="256" height="256" loading="lazy" alt="Improved final materials reconstruction"><figcaption>Improved final training-view sequence.</figcaption></figure>
+  <p>The baseline leaves much of the scene fragmented, with diffuse blobs and missing surfaces. The improved configuration recovers distinct objects and substantially more of their arrangement and appearance, although edges and fine material details remain imperfect. Broader initial coverage and larger initial scales help place useful support across the scene; lower opacity reduces premature occlusion, while faster early position updates allow larger corrections. These are plausible explanations consistent with the result, rather than conclusions from isolated ablations.</p>
+</section>
+</main>
+<footer>
+  <p>References: Mildenhall et al., <em>NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis</em> (2020); Yariv et al., <em>Volume Rendering of Neural Implicit Surfaces</em> (2021); Kerbl et al., <em>3D Gaussian Splatting for Real-Time Radiance Field Rendering</em> (2023). The SH basis convention follows the original 3DGS implementation. Starter code and datasets are provided by the course.</p>
+  <p>Progress montages are resized to 512 × 256 for the website; source training resolutions are listed in their sections. All media links use relative paths. Source code is submitted separately to Canvas.</p>
+</footer>
+</body>
+</html>

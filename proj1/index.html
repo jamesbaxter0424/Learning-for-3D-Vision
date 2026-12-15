@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assignment 1</title>
+  <style>
+    :root {
+      --background: #f4f6f8;
+      --surface: #ffffff;
+      --text: #1f2933;
+      --muted: #5f6b76;
+      --accent: #2457a7;
+      --border: #d9e0e7;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--background);
+      color: var(--text);
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 16px;
+      line-height: 1.6;
+    }
+
+    header {
+      padding: 48px 20px 38px;
+      background: #173f76;
+      color: white;
+      text-align: center;
+    }
+
+    header h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.8rem, 4vw, 2.7rem);
+    }
+
+    header p {
+      margin: 0;
+      color: #dbe8fa;
+    }
+
+    nav {
+      padding: 12px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      text-align: center;
+    }
+
+    nav a {
+      display: inline-block;
+      margin: 4px 10px;
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    nav a:hover {
+      text-decoration: underline;
+    }
+
+    main {
+      width: min(1100px, calc(100% - 32px));
+      margin: 32px auto 60px;
+    }
+
+    section {
+      margin-bottom: 28px;
+      padding: 28px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    h2 {
+      margin: 0 0 18px;
+      padding-bottom: 8px;
+      color: var(--accent);
+      border-bottom: 2px solid #e3ebf5;
+    }
+
+    h3 {
+      margin: 22px 0 10px;
+    }
+
+    p {
+      margin: 8px 0 16px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .grid.three {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .card {
+      padding: 14px;
+      background: #fafbfc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .card h3 {
+      margin-top: 0;
+    }
+
+    img {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+
+    figure {
+      margin: 0;
+    }
+
+    figcaption {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 0.92rem;
+      text-align: center;
+    }
+
+    code {
+      padding: 2px 5px;
+      background: #eef2f6;
+      border-radius: 4px;
+    }
+
+    pre {
+      margin: 10px 0 14px;
+      padding: 12px;
+      overflow-x: auto;
+      background: #eef2f6;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      line-height: 1.45;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      padding: 10px;
+      border: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #eef3f9;
+    }
+
+    .wide-image {
+      margin-top: 16px;
+    }
+
+    footer {
+      padding: 24px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    @media (max-width: 760px) {
+      .grid,
+      .grid.three {
+        grid-template-columns: 1fr;
+      }
+
+      section {
+        padding: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Assignment 1: Rendering Basics with PyTorch3D</h1>
+    <p>16-825 Learning for 3D Vision</p>
+  </header>
+
+
+  <main>
+    <section id="camera">
+      <h2>1. Practicing with Cameras</h2>
+
+      <div class="grid">
+        <article class="card">
+          <h3>1.1 360-degree Cow Render</h3>
+          <figure>
+            <img src="images/cow_360.gif" alt="A cow mesh rendered while the camera moves through 360 degrees">
+            <figcaption>The azimuth changes from -180 degrees to 180 degrees while elevation and distance remain fixed.</figcaption>
+          </figure>
+        </article>
+
+        <article class="card">
+          <h3>1.2 Dolly Zoom</h3>
+          <figure>
+            <img src="images/cow_dolly.gif" alt="Dolly zoom animation of a cow on a plane">
+            <figcaption>The field of view and camera distance change together to keep the cow at approximately the same image size.</figcaption>
+          </figure>
+        </article>
+      </div>
+    </section>
+
+    <section id="mesh">
+      <h2>2. Practicing with Meshes</h2>
+
+      <div class="grid">
+        <article class="card">
+          <h3>2.1 Tetrahedron</h3>
+          <figure>
+            <img src="images/tetrahedron_360.gif" alt="A tetrahedron rendered from all sides">
+            <figcaption>360-degree render of a manually defined tetrahedron.</figcaption>
+          </figure>
+          <p><strong>Vertices:</strong> 4<br><strong>Triangle faces:</strong> 4</p>
+        </article>
+
+        <article class="card">
+          <h3>2.2 Cube</h3>
+          <figure>
+            <img src="images/cube_360.gif" alt="A cube rendered from all sides">
+            <figcaption>360-degree render of a manually defined cube.</figcaption>
+          </figure>
+          <p><strong>Vertices:</strong> 8<br><strong>Triangle faces:</strong> 12</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="texture">
+      <h2>3. Retexturing a Mesh</h2>
+      <div class="grid">
+        <div>
+          <p>I chose blue as <code>color1 = [0, 0, 1]</code> and red as <code>color2 = [1, 0, 0]</code>.</p>
+          <p>For every vertex, its z-coordinate is normalized to obtain an interpolation value called alpha. The vertex color is then computed as:</p>
+          <pre>color = (1 - alpha) * color1 + alpha * color2</pre>
+          <p>Vertices with the smallest z-coordinate are blue, vertices with the largest z-coordinate are red, and the values between them form a smooth gradient.</p>
+        </div>
+        <figure>
+          <img src="images/retexture.gif" alt="Cow mesh with a blue-to-red color gradient">
+          <figcaption>Retextured cow rendered through 360 degrees.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="transforms">
+      <h2>4. Camera Transformations</h2>
+      <p><code>R_relative</code> changes the camera orientation, while <code>T_relative</code> changes the translation used to express world points in camera coordinates.</p>
+
+      <div class="grid">
+        <article class="card">
+          <h3>Transform 1</h3>
+          <pre>R_relative = [[ 0, 1, 0],
+              [-1, 0, 0],
+              [ 0, 0, 1]]
+T_relative = [0, 0, 0]</pre>
+          <p>This rotates the camera coordinate frame by -90 degrees around the z-axis, so the cow appears sideways.</p>
+          <img src="images/my_transform1.jpg" alt="Cow rendered with camera transform 1">
+        </article>
+
+        <article class="card">
+          <h3>Transform 2</h3>
+          <pre>R_relative = [[ 0, 0, 1],
+              [ 0, 1, 0],
+              [-1, 0, 0]]
+T_relative = [-3, 0, 3]</pre>
+          <p>This rotates the camera around the y-axis to produce a side view. The translation keeps the cow visible and approximately centered.</p>
+          <img src="images/my_transform2.jpg" alt="Cow rendered with camera transform 2">
+        </article>
+
+        <article class="card">
+          <h3>Transform 3</h3>
+          <pre>R_relative = identity
+T_relative = [0, 0, 2]</pre>
+          <p>The additional z translation increases the effective distance between the camera and cow, so the cow appears smaller.</p>
+          <img src="images/my_transform3.jpg" alt="Cow rendered with camera transform 3">
+        </article>
+
+        <article class="card">
+          <h3>Transform 4</h3>
+          <pre>R_relative = identity
+T_relative = [0.5, -0.5, 0]</pre>
+          <p>The x and y translations move the cow horizontally and vertically in the rendered image.</p>
+          <img src="images/my_transform4.jpg" alt="Cow rendered with camera transform 4">
+        </article>
+      </div>
+    </section>
+
+    <section id="representations">
+      <h2>5. Rendering Generic 3D Representations</h2>
+
+      <h3>5.1 RGB-D Images to Point Clouds</h3>
+      <p>Each valid depth pixel is unprojected through its camera to create a 3D point. Its RGB value becomes the feature of that point. The union concatenates the points and colors from both views.</p>
+      <div class="grid three">
+        <figure>
+          <img src="images/plant_view1.gif" alt="Point cloud reconstructed from the first RGB-D view">
+          <figcaption>Point cloud from view 1</figcaption>
+        </figure>
+        <figure>
+          <img src="images/plant_view2.gif" alt="Point cloud reconstructed from the second RGB-D view">
+          <figcaption>Point cloud from view 2</figcaption>
+        </figure>
+        <figure>
+          <img src="images/plant_union.gif" alt="Union of point clouds reconstructed from two RGB-D views">
+          <figcaption>Union of both point clouds</figcaption>
+        </figure>
+      </div>
+
+      <h3>5.2 Parametric Functions</h3>
+      <p>Torus point cloud:</p>
+      <pre>major_radius = 1.0
+minor_radius = 0.4
+
+x = (major_radius + minor_radius * torch.cos(Theta)) * torch.cos(Phi)
+y = minor_radius * torch.sin(Theta)
+z = (major_radius + minor_radius * torch.cos(Theta)) * torch.sin(Phi)</pre>
+      <p>My custom object, a cone:</p>
+      <pre>radius = (1 - Height) / 2
+
+x = radius * torch.cos(Theta)
+y = Height
+z = radius * torch.sin(Theta)</pre>
+      <div class="grid">
+        <figure>
+          <img src="images/torus_point_cloud.gif" alt="Torus represented as a parametric point cloud">
+          <figcaption>Parametric torus point cloud</figcaption>
+        </figure>
+        <figure>
+          <img src="images/cone_point_cloud.gif" alt="Cone represented as a parametric point cloud">
+          <figcaption>Parametric cone point cloud</figcaption>
+        </figure>
+      </div>
+
+      <h3>5.3 Implicit Surfaces</h3>
+      <p>I evaluated each function on a voxel grid and used Marching Cubes to create a mesh. Torus function:</p>
+      <pre>major_radius = 0.7
+minor_radius = 0.3
+
+voxels = (torch.sqrt(X**2 + Z**2) - major_radius)**2 \
+         + Y**2 - minor_radius**2</pre>
+      <p>My custom object, an ellipsoid:</p>
+      <pre>radius_x = 0.6
+radius_y = 1.0
+radius_z = 0.6
+
+voxels = (X / radius_x)**2 \
+         + (Y / radius_y)**2 \
+         + (Z / radius_z)**2 - 1</pre>
+      <div class="grid">
+        <figure>
+          <img src="images/torus_implicit.gif" alt="Torus mesh extracted from an implicit function">
+          <figcaption>Implicit torus mesh</figcaption>
+        </figure>
+        <figure>
+          <img src="images/ellipsoid_implicit.gif" alt="Ellipsoid mesh extracted from an implicit function">
+          <figcaption>Implicit ellipsoid mesh</figcaption>
+        </figure>
+      </div>
+
+      <h3>Point Cloud and Mesh Trade-offs</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Representation</th>
+            <th>Advantages</th>
+            <th>Disadvantages</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Point cloud</td>
+            <td>Simple to create and directly represents sampled surface locations.</td>
+            <td>Has no surface connectivity; sparse sampling may create visible gaps.</td>
+          </tr>
+          <tr>
+            <td>Mesh</td>
+            <td>Provides connected surfaces and supports smooth lighting and shading.</td>
+            <td>Requires faces and valid topology; extracting a mesh adds computation.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="extra">
+      <h2>Extra Credit</h2>
+
+      <h3>6. Creative Scene: Disco Cow</h3>
+      <p>I created animated cyan and magenta stripes on the cow. The stripe color changes with vertex height and animation phase while the camera completes a 360-degree orbit.</p>
+      <figure class="wide-image">
+        <img src="images/fun_disco_cow.gif" alt="Cow with animated cyan and magenta disco stripes">
+        <figcaption>Animated disco cow</figcaption>
+      </figure>
+
+      <h3>7. Sampling Points from a Mesh</h3>
+      <p>Triangles are selected with probability proportional to their surface area. Points are then sampled uniformly inside each selected triangle using barycentric coordinates. The comparison below shows the original cow mesh and point clouds containing 10, 100, 1,000, and 10,000 points.</p>
+      <figure class="wide-image">
+        <img src="images/cow_mesh_sampling.gif" alt="Cow mesh compared with samples of 10, 100, 1000, and 10000 points">
+        <figcaption>Original mesh and increasingly dense point-cloud samples</figcaption>
+      </figure>
+    </section>
+  </main>
+
+  <footer>
+    Assignment 1 submission webpage
+  </footer>
+</body>
+</html>

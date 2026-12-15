@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assignment 5 | Learning on Point Clouds</title>
+<style>
+body{font:16px/1.6 system-ui,sans-serif;color:#202730;max-width:960px;margin:2.5rem auto;padding:0 1rem}
+h1,h2,h3,h4{line-height:1.25} h1{font-size:2.3rem;margin:.25rem 0 1rem}
+section{margin-top:2.75rem} h2{border-top:1px solid #d5dce4;padding-top:1rem}
+nav{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem} a{color:#174c78}
+figure{margin:1rem 0} img{display:block;width:100%;height:auto} figcaption{font-size:.93rem;color:#394654;margin-top:.3rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:1rem}
+.table{overflow-x:auto} table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:.55rem .7rem;text-align:left;border-bottom:1px solid #d5dce4} th{background:#eef3f7}
+</style>
+</head>
+<body>
+<header>
+<p>16-825 Learning for 3D Vision &middot; Assignment 5</p>
+<h1>Learning on Point Clouds</h1>
+<nav aria-label="Report sections"><a href="#q1">Q1 Classification</a><a href="#q2">Q2 Segmentation</a><a href="#q3">Q3 Robustness</a><a href="#q4">Q4 Locality</a></nav>
+</header>
+<main>
+<section id="q1"><h2>Q1. PointNet classification</h2>
+<p><strong>Test accuracy 97.59%</strong> across 953 objects, with 1,024 points per object. Shared pointwise layers encode XYZ coordinates, and max pooling combines them into a single descriptor for classification. Training used Adam at 0.001 with batch size 16 for 250 epochs. The training script selects checkpoints using the highest recorded test accuracy.</p>
+<h3>Random test examples</h3><div class="grid">
+<figure><img src="assets/q1/object_605.png" alt="Object 605. True chair, predicted chair." loading="lazy"><figcaption>Object 605. True chair, predicted chair.</figcaption></figure>
+<figure><img src="assets/q1/object_486.png" alt="Object 486. True chair, predicted chair." loading="lazy"><figcaption>Object 486. True chair, predicted chair.</figcaption></figure>
+<figure><img src="assets/q1/object_256.png" alt="Object 256. True chair, predicted chair." loading="lazy"><figcaption>Object 256. True chair, predicted chair.</figcaption></figure>
+<figure><img src="assets/q1/object_293.png" alt="Object 293. True chair, predicted chair." loading="lazy"><figcaption>Object 293. True chair, predicted chair.</figcaption></figure>
+<figure><img src="assets/q1/object_807.png" alt="Object 807. True lamp, predicted lamp." loading="lazy"><figcaption>Object 807. True lamp, predicted lamp.</figcaption></figure>
+</div><h3>One misclassification per true class</h3><div class="grid">
+<article>
+<figure><img src="assets/q1/object_406.png" alt="Object 406. True chair, predicted lamp." loading="lazy"><figcaption>Object 406. True chair, predicted lamp.</figcaption></figure>
+<p>In this view, the chair appears as several low, flattened layers. The point cloud has a less distinct seat and leg silhouette than the correctly classified chairs above, which may contribute to the lamp prediction.</p></article>
+<article>
+<figure><img src="assets/q1/object_650.png" alt="Object 650. True vase, predicted lamp." loading="lazy"><figcaption>Object 650. True vase, predicted lamp.</figcaption></figure>
+<p>The vase has a broad body that narrows into a smaller rounded section. That profile can resemble a lamp with a shade and base, which offers one explanation for the confusion.</p></article>
+<article>
+<figure><img src="assets/q1/object_787.png" alt="Object 787. True lamp, predicted vase." loading="lazy"><figcaption>Object 787. True lamp, predicted vase.</figcaption></figure>
+<p>A large round volume and a smaller rounded base dominate the lamp silhouette. Where the connection is sparse, the rounded surfaces can resemble the profile of a vase.</p></article>
+</div><p>The confusion matrix shows 11 vase-to-lamp and 11 lamp-to-vase mistakes, accounting for 22 of the 23 errors.</p><div style="max-width:440px">
+<figure><img src="assets/q1/confusion_matrix.png" alt="Test-set confusion matrix. Rows are true classes and columns are predicted classes." loading="lazy"><figcaption>Test-set confusion matrix. Rows are true classes and columns are predicted classes.</figcaption></figure>
+</div></section>
+<section id="q2"><h2>Q2. PointNet part segmentation</h2>
+<p><strong>Test point accuracy 90.57%</strong> across 617 chairs with 1,024 points each. PointNet combines each point's features with the global max-pooled descriptor, then predicts one of six labels per point. Training used 250 epochs with the same Adam settings as Q1. Gray, magenta, cyan, yellow, blue, and red correspond to label IDs 0 through 5.</p>
+<h3>Ground truth and predictions</h3>
+<article>
+<figure><img src="assets/q2/object_351.png" alt="Chair 351. 47.46% (low-accuracy case). Ground truth left, PointNet prediction right." loading="lazy"><figcaption>Chair 351. 47.46% (low-accuracy case). Ground truth left, PointNet prediction right.</figcaption></figure>
+<p>The prediction assigns blue to a large region on the left that is yellow in the ground truth. The lower cyan region remains partly aligned, but the large changed region drives down point accuracy.</p></article>
+<article>
+<figure><img src="assets/q2/object_255.png" alt="Chair 255. 48.83% (low-accuracy case). Ground truth left, PointNet prediction right." loading="lazy"><figcaption>Chair 255. 48.83% (low-accuracy case). Ground truth left, PointNet prediction right.</figcaption></figure>
+<p>Much of the blue region on the left is predicted as red. The cyan lower section and parts of the yellow right section remain recognizable, so the largest disagreement is concentrated on one side.</p></article>
+<article>
+<figure><img src="assets/q2/object_391.png" alt="Chair 391. 85.45%. Ground truth left, PointNet prediction right." loading="lazy"><figcaption>Chair 391. 85.45%. Ground truth left, PointNet prediction right.</figcaption></figure>
+<p>The cyan lower region and much of the red center agree with the ground truth. Visible disagreements remain where the blue, red, and yellow regions meet, particularly along the left edge.</p></article>
+<article>
+<figure><img src="assets/q2/object_314.png" alt="Chair 314. 98.34%. Ground truth left, PointNet prediction right." loading="lazy"><figcaption>Chair 314. 98.34%. Ground truth left, PointNet prediction right.</figcaption></figure>
+<p>The blue extended structures, red center, and cyan base closely match the ground truth. The small remaining differences appear near the boundaries between these regions.</p></article>
+<article>
+<figure><img src="assets/q2/object_166.png" alt="Chair 166. 96.19%. Ground truth left, PointNet prediction right." loading="lazy"><figcaption>Chair 166. 96.19%. Ground truth left, PointNet prediction right.</figcaption></figure>
+<p>The extended blue structures and the cyan lower region are largely recovered. The most visible differences occur around the transition from red to cyan near the center.</p></article>
+</section><section id="q3"><h2>Q3. Robustness to rotation and sampling</h2>
+<p>The Q1 and Q2 checkpoints are reused without retraining. Each condition is evaluated using three point subsets with seeds 0, 1, and 2. The tables report mean accuracy, standard deviation, and the change from the three-run baseline in percentage points (pp). Q1 and Q2 report the seed-0 baseline, which explains the small differences from the Q3 baseline means.</p>
+<h3>Rotation around the y-axis</h3><p>Rotate the same 1,024 sampled points about y at 0, 30, 60, 90, and 180 degrees. Preserve each point-to-label correspondence.</p>
+<div class="table"><table><thead><tr><th scope="col">Angle</th><th scope="col">Classification</th><th scope="col">Change (pp)</th><th scope="col">Segmentation</th><th scope="col">Change (pp)</th></tr></thead><tbody><tr><td>0&deg;</td><td>97.13% &plusmn; 0.35 pp</td><td>+0.00</td><td>90.54% &plusmn; 0.02 pp</td><td>+0.00</td></tr><tr><td>30&deg;</td><td>88.74% &plusmn; 0.18 pp</td><td>-8.39</td><td>79.88% &plusmn; 0.04 pp</td><td>-10.67</td></tr><tr><td>60&deg;</td><td>75.69% &plusmn; 0.50 pp</td><td>-21.44</td><td>66.64% &plusmn; 0.01 pp</td><td>-23.90</td></tr><tr><td>90&deg;</td><td>68.63% &plusmn; 0.31 pp</td><td>-28.51</td><td>58.19% &plusmn; 0.10 pp</td><td>-32.35</td></tr><tr><td>180&deg;</td><td>31.34% &plusmn; 0.18 pp</td><td>-65.79</td><td>63.96% &plusmn; 0.05 pp</td><td>-26.58</td></tr></tbody></table></div>
+<p>Classification accuracy falls by 65.79 pp at 180 degrees. Segmentation drops most at 90 degrees (32.35 pp) and partially recovers at 180 degrees. The results suggest the models use orientation cues in the XYZ coordinates. At 90 degrees, chair 487 changes from a correct prediction to lamp, while chair 606 remains correctly classified. All three illustrated segmentation examples lose accuracy.</p>
+<div class="grid">
+<figure><img src="assets/q3/cls_rotation.png" alt="Classification accuracy across rotation conditions." loading="lazy"><figcaption>Classification accuracy across rotation conditions.</figcaption></figure>
+<figure><img src="assets/q3/seg_rotation.png" alt="Segmentation accuracy across rotation conditions." loading="lazy"><figcaption>Segmentation accuracy across rotation conditions.</figcaption></figure>
+</div>
+<h4>Classification examples</h4>
+<figure><img src="assets/q3/cls/rotation_90/baseline_comparison_487.png" alt="Object 487. 0 versus 90 degrees. Baseline left, changed input right." loading="lazy"><figcaption>Object 487. 0 versus 90 degrees. Baseline left, changed input right.</figcaption></figure>
+<figure><img src="assets/q3/cls/rotation_90/baseline_comparison_606.png" alt="Object 606. 0 versus 90 degrees. Baseline left, changed input right." loading="lazy"><figcaption>Object 606. 0 versus 90 degrees. Baseline left, changed input right.</figcaption></figure>
+<figure><img src="assets/q3/cls/rotation_90/baseline_comparison_808.png" alt="Object 808. 0 versus 90 degrees. Baseline left, changed input right." loading="lazy"><figcaption>Object 808. 0 versus 90 degrees. Baseline left, changed input right.</figcaption></figure>
+<h4>Segmentation examples</h4>
+<figure><img src="assets/q3/seg/rotation_90/baseline_comparison_315.png" alt="Object 315. 0 versus 90 degrees. Baseline truth and prediction, then changed-input truth and prediction." loading="lazy"><figcaption>Object 315. 0 versus 90 degrees. Baseline truth and prediction, then changed-input truth and prediction.</figcaption></figure>
+<figure><img src="assets/q3/seg/rotation_90/baseline_comparison_392.png" alt="Object 392. 0 versus 90 degrees. Baseline truth and prediction, then changed-input truth and prediction." loading="lazy"><figcaption>Object 392. 0 versus 90 degrees. Baseline truth and prediction, then changed-input truth and prediction.</figcaption></figure>
+<figure><img src="assets/q3/seg/rotation_90/baseline_comparison_523.png" alt="Object 523. 0 versus 90 degrees. Baseline truth and prediction, then changed-input truth and prediction." loading="lazy"><figcaption>Object 523. 0 versus 90 degrees. Baseline truth and prediction, then changed-input truth and prediction.</figcaption></figure>
+<h3>Reducing the number of points</h3><p>Subsample 128, 256, 512, or 1,024 points without replacement from each unrotated cloud. Within a seed, smaller subsets are nested inside larger ones. Score segmentation using labels of the selected points.</p>
+<div class="table"><table><thead><tr><th scope="col">Points</th><th scope="col">Classification</th><th scope="col">Change (pp)</th><th scope="col">Segmentation</th><th scope="col">Change (pp)</th></tr></thead><tbody><tr><td>128</td><td>95.98% &plusmn; 0.32 pp</td><td>-1.15</td><td>87.10% &plusmn; 0.15 pp</td><td>-3.45</td></tr><tr><td>256</td><td>96.40% &plusmn; 0.35 pp</td><td>-0.73</td><td>89.43% &plusmn; 0.14 pp</td><td>-1.12</td></tr><tr><td>512</td><td>97.31% &plusmn; 0.26 pp</td><td>+0.17</td><td>90.40% &plusmn; 0.04 pp</td><td>-0.15</td></tr><tr><td>1,024</td><td>97.13% &plusmn; 0.35 pp</td><td>+0.00</td><td>90.54% &plusmn; 0.02 pp</td><td>+0.00</td></tr></tbody></table></div>
+<p>At 128 points, classification loses 1.15 pp and segmentation loses 3.45 pp. All three illustrated classification examples retain their original class even at 128 points. The aggregate segmentation drop is consistent with thin structures and boundaries receiving fewer samples. A particular object can still score higher because the smaller sample changes which points are scored.</p>
+<div class="grid">
+<figure><img src="assets/q3/cls_point_count.png" alt="Classification accuracy across point count conditions." loading="lazy"><figcaption>Classification accuracy across point count conditions.</figcaption></figure>
+<figure><img src="assets/q3/seg_point_count.png" alt="Segmentation accuracy across point count conditions." loading="lazy"><figcaption>Segmentation accuracy across point count conditions.</figcaption></figure>
+</div>
+<h4>Classification examples</h4>
+<figure><img src="assets/q3/cls/point_count_128/baseline_comparison_487.png" alt="Object 487. 1,024 versus 128 points. Baseline left, changed input right." loading="lazy"><figcaption>Object 487. 1,024 versus 128 points. Baseline left, changed input right.</figcaption></figure>
+<figure><img src="assets/q3/cls/point_count_128/baseline_comparison_606.png" alt="Object 606. 1,024 versus 128 points. Baseline left, changed input right." loading="lazy"><figcaption>Object 606. 1,024 versus 128 points. Baseline left, changed input right.</figcaption></figure>
+<figure><img src="assets/q3/cls/point_count_128/baseline_comparison_808.png" alt="Object 808. 1,024 versus 128 points. Baseline left, changed input right." loading="lazy"><figcaption>Object 808. 1,024 versus 128 points. Baseline left, changed input right.</figcaption></figure>
+<h4>Segmentation examples</h4>
+<figure><img src="assets/q3/seg/point_count_128/baseline_comparison_315.png" alt="Object 315. 1,024 versus 128 points. Baseline truth and prediction, then changed-input truth and prediction." loading="lazy"><figcaption>Object 315. 1,024 versus 128 points. Baseline truth and prediction, then changed-input truth and prediction.</figcaption></figure>
+<figure><img src="assets/q3/seg/point_count_128/baseline_comparison_392.png" alt="Object 392. 1,024 versus 128 points. Baseline truth and prediction, then changed-input truth and prediction." loading="lazy"><figcaption>Object 392. 1,024 versus 128 points. Baseline truth and prediction, then changed-input truth and prediction.</figcaption></figure>
+<figure><img src="assets/q3/seg/point_count_128/baseline_comparison_523.png" alt="Object 523. 1,024 versus 128 points. Baseline truth and prediction, then changed-input truth and prediction." loading="lazy"><figcaption>Object 523. 1,024 versus 128 points. Baseline truth and prediction, then changed-input truth and prediction.</figcaption></figure>
+</section><section id="q4"><h2>Q4. PointNet++ with local neighborhoods (bonus)</h2>
+<p>PointNet++ uses single-scale grouping. Farthest-point sampling selects 256 centers at the first level and 64 at the second. Each level groups up to 32 neighbors within radii of 0.2 and 0.4 coordinate units, respectively. Shared layers encode features from center-relative coordinates and max pooling summarizes the neighborhood. Classification uses the final global feature. Segmentation uses inverse-distance interpolation and skip features to recover predictions at the input points.</p>
+<p>PointNet++ was trained for 150 epochs per task with Adam at 0.001 and batch size 16. The two architectures were evaluated on identical sets of 1,024 points per object. The baseline used 250 epochs, so the measured differences reflect both architecture and training schedule.</p>
+<div class="table"><table><thead><tr><th scope="col">Task</th><th scope="col">PointNet</th><th scope="col">PointNet++ SSG</th><th scope="col">Change (pp)</th></tr></thead><tbody><tr><td>Classification</td><td>97.59%</td><td>98.22%</td><td>+0.63</td></tr><tr><td>Segmentation</td><td>90.57%</td><td>91.13%</td><td>+0.55</td></tr></tbody></table></div>
+<p>PointNet++ improves both aggregate scores. Object 290 switches from correct to incorrect in classification. For segmentation, chair 238 drops from 63.18% to 35.55%, while chairs 391 and 166 improve. The examples show how the modest average gains vary by object.</p>
+<h3>Classification comparisons</h3>
+<figure><img src="assets/q4/cls/comparison_605.png" alt="Object 605. PointNet correct (left), PointNet++ correct (right)." loading="lazy"><figcaption>Object 605. PointNet correct (left), PointNet++ correct (right).</figcaption></figure>
+<figure><img src="assets/q4/cls/comparison_290.png" alt="Object 290. PointNet correct (left), PointNet++ incorrect (right)." loading="lazy"><figcaption>Object 290. PointNet correct (left), PointNet++ incorrect (right).</figcaption></figure>
+<figure><img src="assets/q4/cls/comparison_859.png" alt="Object 859. PointNet incorrect (left), PointNet++ incorrect (right)." loading="lazy"><figcaption>Object 859. PointNet incorrect (left), PointNet++ incorrect (right).</figcaption></figure>
+<h3>Segmentation comparisons</h3>
+<figure><img src="assets/q4/seg/comparison_238.png" alt="Chair 238. Ground truth, PointNet 63.18%, PointNet++ 35.55%, left to right." loading="lazy"><figcaption>Chair 238. Ground truth, PointNet 63.18%, PointNet++ 35.55%, left to right.</figcaption></figure>
+<figure><img src="assets/q4/seg/comparison_391.png" alt="Chair 391. Ground truth, PointNet 85.45%, PointNet++ 86.62%, left to right." loading="lazy"><figcaption>Chair 391. Ground truth, PointNet 85.45%, PointNet++ 86.62%, left to right.</figcaption></figure>
+<figure><img src="assets/q4/seg/comparison_166.png" alt="Chair 166. Ground truth, PointNet 96.19%, PointNet++ 97.56%, left to right." loading="lazy"><figcaption>Chair 166. Ground truth, PointNet 96.19%, PointNet++ 97.56%, left to right.</figcaption></figure>
+</section></main></body></html>
