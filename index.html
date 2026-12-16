@@ -31,6 +31,13 @@
     .p2 img { width: 585%; left: -241.7%; top: -97%; }
     .p4 img { width: 474%; left: -309%; top: -47.5%; }
     .p5 img { width: 264.5%; left: -154.5%; top: -45%; }
+    .final:focus-within { outline: none; }
+    .final a:focus-visible { outline: 2px solid #174c78; outline-offset: 3px; }
+    .final .thumb { aspect-ratio: 3 / 2; }
+    .thumb a { display: block; height: 100%; }
+    .links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+    .links a { color: #174c78; }
+    li .links { margin-top: 10px; }
     footer { padding-top: 20px; padding-bottom: 48px; color: #56616c; font-size: .9rem; }
     footer div { border-top: 1px solid #d5dce4; padding-top: 20px; }
     @media (max-width: 640px) {
@@ -44,8 +51,8 @@
   <main>
     <h1>Learning for 3D Vision</h1>
     <p class="byline">James Fu · 16-825, Carnegie Mellon University</p>
-    <p class="overview">This site collects my five assignment reports for 16-825. They start with rendering basic 3D representations, then move to predicting shape from a single image, optimizing scenes with neural fields and 3D Gaussians, and training transformers on multiple views. The last one covers classification and segmentation directly on point clouds.</p>
-    <p class="overview">Each report includes the method, rendered results, and a discussion of what worked and what did not.</p>
+    <p class="overview">This site collects my five assignment reports and the final project for 16-825. The assignments start with rendering basic 3D representations, then move to predicting shape from a single image, optimizing scenes with neural fields and 3D Gaussians, and training transformers on multiple views. The last assignment covers classification and segmentation directly on point clouds.</p>
+    <p class="overview">Each assignment report includes the method, rendered results, and a discussion of what worked and what did not.</p>
 
     <ol>
       <li>
@@ -86,6 +93,18 @@
           <h2><a href="proj5/index.html">Assignment 5: Learning on Point Clouds</a></h2>
           <p>Uses PointNet to classify objects and segment chair parts, tests it on rotated and sparser inputs, and compares it with PointNet++.</p>
           <p class="topics">Classification, part segmentation, robustness, local neighborhoods</p>
+        </div>
+      </li>
+      <li class="final">
+        <div class="thumb fill"><a href="Final%20Project/final_poster.pdf"><img src="Final%20Project/poster_thumbnail.png" alt="Open the final project poster"></a></div>
+        <div>
+          <h2>Final Project: Recognizable Does Not Mean Reconstructable</h2>
+          <p>Studies whether object recognition and shape reconstruction help each other when only a partial point cloud is visible. In our experiments, completing the shape first did not improve recognition, and classifier guidance made completions easier to recognize but not more accurate.</p>
+          <p class="topics">Group project with Po-Ting Ko, Pin-Wen Wang, and Joshua Tsai</p>
+          <p class="links">
+            <a href="Final%20Project/16825_final_report.pdf">Report (PDF)</a>
+            <a href="Final%20Project/final_poster.pdf">Poster (PDF)</a>
+          </p>
         </div>
       </li>
     </ol>
